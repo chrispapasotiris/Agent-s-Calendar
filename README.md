@@ -129,7 +129,7 @@ git push
 
 ## Native apps
 
-Δες [NATIVE.md](NATIVE.md). Το GitHub Actions μπορεί να χτίσει Windows `.exe`, Linux `.AppImage`/`.deb` και Android `.apk` από το ίδιο PWA.
+Δες [NATIVE.md](NATIVE.md). Το GitHub Actions μπορεί να χτίσει Windows `.exe`, Linux `.AppImage`/`.deb` και Android `.apk` από το ίδιο PWA. Η διανομή γίνεται μόνο μέσω GitHub/απευθείας, όχι μέσω stores.
 
 ## Ασφάλεια & offline επαλήθευση
 

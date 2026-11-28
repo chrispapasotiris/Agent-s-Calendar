@@ -6,7 +6,7 @@
 - **Linux / Mint Cinnamon:** `.AppImage` και `.deb`
 - **Android:** `.apk` (debug/sideload προς το παρόν)
 
-Δεν χρησιμοποιείται server για τα δεδομένα. Τα native builds μπορούν να τρέχουν fully bundled/offline.
+Δεν χρησιμοποιείται server για τα δεδομένα και δεν υπάρχει διανομή μέσω Google/Microsoft/app stores. Τα native builds μπορούν να τρέχουν fully bundled/offline και διατίθενται μόνο από GitHub Releases/Artifacts ή απευθείας.
 
 ## Πώς βγαίνουν τα installers
 
@@ -68,9 +68,9 @@ sudo apt -f install
 
 ## Σημαντικές σημειώσεις
 
-- Τα Android APK προς το παρόν είναι **debug**, όχι Play Store signed release.
+- Τα Android APK προς το παρόν είναι **debug** για sideload. Δεν υπάρχει διανομή μέσω Google Play ή άλλου store.
 - Windows/Linux installers είναι **unsigned** εκτός αν προσθέσεις code-signing certificates.
-- Για production διανομή σε φίλους, συνιστάται signed Android release και signed desktop installers.
+- Για διανομή σε φίλους, προτίμησε GitHub Releases. Αν χρειαστεί μελλοντικά signed Android release, θα είναι πάλι για απευθείας διάθεση, όχι για store.
 - Το `native/desktop/config.json` μπορεί προαιρετικά να δείχνει στο GitHub Pages URL. Αν είναι κενό, χρησιμοποιεί μόνο τα bundled αρχεία.
 
 ## Τοπικό build (προαιρετικά)

@@ -52,4 +52,7 @@ test('mobile solid layout primitives exist', async () => {
   assert.match(css, /touch-action: pan-y/);
   assert.match(css, /overflow-x: hidden/);
   assert.match(app, /lockDrawerHorizontalMotion/);
+  assert.match(app, /id="syncScanBtn"/);
+  assert.match(app, /id="themeBtn"/);
+  assert.doesNotMatch(app, /id="themeBtn"[^>]*desktop-only/);
 });

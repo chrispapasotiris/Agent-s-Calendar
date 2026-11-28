@@ -1,6 +1,31 @@
 {
-  "latest": "1.0.3",
+  "latest": "1.0.4",
   "releases": [
+    {
+      "version": "1.0.4",
+      "date": "2026-11-28",
+      "notes": "Topbar QR scanner, visible light/dark/auto toggle, GitHub-only distribution",
+      "files": [
+        "app.js",
+        "core.js",
+        "index.html",
+        "jsQR.js",
+        "qrcode.min.js",
+        "storage.js",
+        "styles.css",
+        "sync.js"
+      ],
+      "integrity": {
+        "app.js": "sha256-9xvwfjSJlj+JlGtXWnDqNGMQ8l9Cl8QmNcCVUFDz9dE=",
+        "core.js": "sha256-J2g/rfFbUDL9JR6nlPtnWeT+QfEnK5eVLWV/hgsD0wk=",
+        "index.html": "sha256-OE6ssNOhT89HeS19/JMiGEElGDpld3HEYoNZRq3auJQ=",
+        "jsQR.js": "sha256-G3HCY1BmtgIIG1gsUbH77sPmyENPgW5ZhlF1oltsG0o=",
+        "qrcode.min.js": "sha256-+QsD/j37C40GQimQD5D8CnOJku0QJNoDqjh87tAdEpo=",
+        "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
+        "styles.css": "sha256-e4j0mm2RvxKyxONH60i2mRtX3PRZnXRrqUMioPvJN5w=",
+        "sync.js": "sha256-eI2BtrwBn4mYHzKhu/49vmxyv4f+0oTuOVOvUFd2Ono="
+      }
+    },
     {
       "version": "1.0.3",
       "date": "2026-11-28",
