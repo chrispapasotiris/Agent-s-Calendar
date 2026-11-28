@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const https = require('node:https');
 
 let win;
+let activeDownload = null;
 const configPath = path.join(__dirname, 'config.json');
 let config = {};
 try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch {}
@@ -40,18 +41,21 @@ function downloadToFile(url, dest, onProgress, redirects = 0) {
       let received = 0;
       const tmp = dest + '.part';
       const out = fs.createWriteStream(tmp);
+      activeDownload = { req: null, res, out, tmp, dest, cancelled: false };
       res.on('data', chunk => {
         received += chunk.length;
-        if (total) onProgress?.(received / total);
+        onProgress?.(received / total, received, total);
       });
       res.pipe(out);
       out.on('error', reject);
+      res.on('aborted', () => { try { fs.unlinkSync(tmp); } catch {} reject(new Error('Η λήψη ακυρώθηκε.')); });
       out.on('finish', () => {
         out.close(() => {
           fs.rename(tmp, dest, err => {
             if (err) return reject(err);
             if (dest.endsWith('.AppImage')) { try { fs.chmodSync(dest, 0o755); } catch {} }
-            onProgress?.(1);
+            activeDownload = null;
+            onProgress?.(1, total, total);
             resolve(dest);
           });
         });
@@ -66,9 +70,30 @@ function installIpcHandlers() {
     const dir = app.getPath('downloads');
     fs.mkdirSync(dir, { recursive: true });
     const dest = path.join(dir, name);
-    return downloadToFile(url, dest, fraction => {
-      if (!event.sender.isDestroyed()) event.sender.send('orbit:download-progress', { fraction, filename: name });
-    });
+    return downloadToFile(url, dest, (fraction, received, total) => {
+      if (!event.sender.isDestroyed()) event.sender.send('orbit:download-progress', { fraction, received, total, filename: name });
+      // Live taskbar progress on Windows/Unity-style launchers.
+      try { if (win && !win.isDestroyed()) win.setProgressBar(total > 0 ? Math.min(1, received / total) : -1); } catch {}
+    }).finally(() => { try { if (win && !win.isDestroyed()) win.setProgressBar(-1); } catch {} });
+  });
+  ipcMain.handle('orbit:cancel-download', async () => {
+    if (activeDownload) {
+      activeDownload.cancelled = true;
+      try { activeDownload.res.destroy(); } catch {}
+      try { activeDownload.out.destroy(); } catch {}
+      try { fs.unlinkSync(activeDownload.tmp); } catch {}
+      activeDownload = null;
+    }
+    try { if (win && !win.isDestroyed()) win.setProgressBar(-1); } catch {}
+    return true;
+  });
+  ipcMain.handle('orbit:run-installer', async (_event, filePath) => {
+    const p = String(filePath || '');
+    if (!p.startsWith(app.getPath('downloads') + path.sep)) throw new Error('Μη επιτρεπτή διαδρομή.');
+    if (!/\.(exe|AppImage|deb)$/.test(p)) throw new Error('Μη επιτρεπτός τύπος αρχείου.');
+    const err = await shell.openPath(p);
+    if (err) throw new Error(err);
+    return true;
   });
   ipcMain.handle('orbit:reveal-file', async (_event, filePath) => {
     const p = String(filePath || '');

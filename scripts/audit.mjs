@@ -66,6 +66,11 @@ check('Desktop is offline-first with scoped installer IPC', /win\.loadFile\(loca
 const syncRecv = (await read(join(dir,'app.js'))).split('async function openSyncReceive()')[1].split('// ---------- Search')[0];
 check('Sync cancel/close buttons all bound', /\$\$\('\[data-close\]', dialogEl\)\.forEach/.test(syncRecv));
 check('Sync guards empty-package replace and offers two-way', /confirmReplace/.test(syncRecv) && /syncBack/.test(syncRecv));
+const updApp = await read(join(dir,'app.js'));
+check('In-app update never opens a browser for the APK', !/window\.open\(url, '_blank'\)/.test(updApp) && /OrbitUpdater/.test(updApp));
+check('Update progress shows live MB and survives closing the panel', /function fmtMB/.test(updApp) && /function ensureWidget/.test(updApp) && /dl-bytes/.test(await read(join(dir,'styles.css'))));
+check('Android updater plugin wired with install permission', /REQUEST_INSTALL_PACKAGES/.test(await read('native/android/install-updater-plugin.mjs')) && /node install-updater-plugin\.mjs/.test(await read('.github/workflows/native.yml')));
+check('APK signing key is stable across CI builds', /signingConfigs\.orbit/.test(await read('native/android/sign-android.mjs')) && /node sign-android\.mjs/.test(await read('.github/workflows/native.yml')));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

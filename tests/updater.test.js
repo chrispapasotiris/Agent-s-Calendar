@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = p => readFile(new URL('../' + p, import.meta.url), 'utf8');
+const versions = JSON.parse(await read('versions.json'));
+const dir = `releases/${versions.latest}/`;
+
+test('Android updates download inside the app, never by opening GitHub in a browser', async () => {
+  const app = await read(dir + 'app.js');
+  assert.doesNotMatch(app, /window\.open\(url, '_blank'\)/);
+  assert.match(app, /Capacitor\?\.Plugins\?\.OrbitUpdater/);
+  assert.match(app, /plugin\.download\(\{ url, filename: asset \}\)/);
+  assert.match(app, /plugin\.install\(\)/);
+});
+
+test('native Android updater plugin exists and is wired into the build', async () => {
+  const java = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  assert.match(java, /@CapacitorPlugin\(name = "OrbitUpdater"\)/);
+  assert.match(java, /notifyListeners\("progress"/);
+  assert.match(java, /setProgress\(100/);
+  assert.match(java, /application\/vnd\.android\.package-archive/);
+  assert.match(java, /FileProvider\.getUriForFile/);
+  assert.match(java, /isAllowedUrl/);
+  assert.match(java, /https:\/\/github\.com\//);
+  const wiring = await read('native/android/install-updater-plugin.mjs');
+  assert.match(wiring, /registerPlugin\(OrbitUpdaterPlugin\.class\)/);
+  assert.match(wiring, /REQUEST_INSTALL_PACKAGES/);
+  assert.match(wiring, /orbit_updater_paths/);
+  const yml = await read('.github/workflows/native.yml');
+  assert.match(yml, /node install-updater-plugin\.mjs/);
+});
+
+test('progress reports real bytes and renders MB counters', async () => {
+  const app = await read(dir + 'app.js');
+  assert.match(app, /function fmtMB/);
+  assert.match(app, /function updaterBytesText/);
+  assert.match(app, /\$\{fmtMB\(updater\.received\)\} \/ \$\{fmtMB\(updater\.total\)\}/);
+  assert.match(app, /id="dlBytes"/);
+  assert.match(app, /addListener\('progress', d => setProgress\(d\.fraction, '', d\.received, d\.total\)\)/);
+  const css = await read(dir + 'styles.css');
+  assert.match(css, /\.dl-bytes/);
+});
+
+test('desktop minimizes to a corner widget with a spinner and live progress', async () => {
+  const app = await read(dir + 'app.js');
+  assert.match(app, /function ensureWidget/);
+  assert.match(app, /el\.id = 'updWidget'/);
+  assert.match(app, /upd-ring/);
+  assert.match(app, /function showWidget/);
+  assert.match(app, /id="updMin"/);
+  const css = await read(dir + 'styles.css');
+  assert.match(css, /\.upd-widget/);
+  assert.match(css, /@keyframes upd-spin/);
+});
+
+test('closing the update panel never stops the download', async () => {
+  const app = await read(dir + 'app.js');
+  const panel = app.split('function openUpdatePanel()')[1].split('async function installUpdate()')[0];
+  assert.match(panel, /const minimize = \(\) => \{/);
+  // minimize only closes the dialog / shows widget or notification; no cancel call
+  const minimizeBody = panel.split('const minimize = () => {')[1].split('};')[0];
+  assert.doesNotMatch(minimizeBody, /cancel/);
+  assert.match(panel, /id="updCancel"/);
+});
+
+test('desktop IPC exposes cancel + installer launch and byte progress', async () => {
+  const main = await read('native/desktop/main.cjs');
+  const preload = await read('native/desktop/preload.cjs');
+  assert.match(main, /orbit:cancel-download/);
+  assert.match(main, /orbit:run-installer/);
+  assert.match(main, /received, total, filename: name/);
+  assert.match(main, /setProgressBar/);
+  assert.match(preload, /cancelDownload/);
+  assert.match(preload, /runInstaller/);
+});
+
+test('installer launch is restricted to the Downloads folder and known extensions', async () => {
+  const main = await read('native/desktop/main.cjs');
+  const handler = main.split("ipcMain.handle('orbit:run-installer'")[1].split('});')[0];
+  assert.match(handler, /app\.getPath\('downloads'\)/);
+  assert.match(handler, /\\\.\(exe\|AppImage\|deb\)\$/);
+});
+
+test('reopening the update flow resumes the live panel instead of re-checking', async () => {
+  const app = await read(dir + 'app.js');
+  assert.match(app, /if \(updater\.active && \(updater\.phase === 'downloading' \|\| updater\.phase === 'ready'\)\) \{ openUpdatePanel\(\); return; \}/);
+});
+
+test('web release caching still verifies SHA-256 while reporting bytes', async () => {
+  const app = await read(dir + 'app.js');
+  const fn = app.split('async function cacheRelease(')[1].split('function openRollback(')[0];
+  assert.match(fn, /crypto\.subtle\.digest\('SHA-256', buf\)/);
+  assert.match(fn, /received \+= buf\.byteLength/);
+  assert.match(fn, /αποτυχία επαλήθευσης ακεραιότητας/);
+});
+
+test('CI signs every APK with the same key so updates can install over the old app', async () => {
+  const sign = await read('native/android/sign-android.mjs');
+  assert.match(sign, /storeType "PKCS12"/);
+  assert.match(sign, /android\.buildTypes\.debug\.signingConfig = android\.signingConfigs\.orbit/);
+  assert.match(sign, /ORBIT_KEYSTORE_FILE/);
+  const yml = await read('.github/workflows/native.yml');
+  assert.match(yml, /node sign-android\.mjs/);
+  assert.match(yml, /ORBIT_KEYSTORE_BASE64/);
+  const { stat } = await import('node:fs/promises');
+  const info = await stat(new URL('../native/android/signing/orbit-update.p12', import.meta.url));
+  assert.ok(info.size > 1000, 'sideloading keystore must exist');
+});

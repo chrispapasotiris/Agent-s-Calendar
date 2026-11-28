@@ -15,4 +15,8 @@ contextBridge.exposeInMainWorld('orbitDesktop', {
   },
   /** Reveal a downloaded file in the OS file manager. */
   revealFile: (filePath) => ipcRenderer.invoke('orbit:reveal-file', filePath),
+  /** Abort an in-flight installer download. */
+  cancelDownload: () => ipcRenderer.invoke('orbit:cancel-download'),
+  /** Launch the downloaded installer (user already consented in the UI). */
+  runInstaller: (filePath) => ipcRenderer.invoke('orbit:run-installer', filePath),
 });
