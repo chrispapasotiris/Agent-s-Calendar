@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu } = require('electron');
+const { app, BrowserWindow, shell, Menu, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -42,7 +42,24 @@ function createWindow() {
     win.loadFile(localIndex);
   }
 }
+function isTrustedOrigin(url) {
+  if (!url) return true;
+  if (url.startsWith('file://')) return true;
+  return !!remoteUrl && url.startsWith(remoteUrl);
+}
+// Electron denies camera/microphone by default, which broke QR sync on desktop.
+// Grant only what the calendar actually needs, and only to our own app origin.
+function installPermissionHandlers() {
+  const allowed = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write', 'notifications']);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    callback(allowed.has(permission) && isTrustedOrigin(details?.requestingUrl || wc?.getURL()));
+  });
+  session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => {
+    return allowed.has(permission) && isTrustedOrigin(origin);
+  });
+}
 app.whenReady().then(() => {
+  installPermissionHandlers();
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) { app.quit(); return; }
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

@@ -38,12 +38,14 @@ test('Android workflow avoids obsolete SDK tools package and installs Capacitor 
   assert.match(yml, /build-tools;34\.0\.0/);
 });
 
-test('Android workflow builds debug APK and uploads it', async () => {
+test('Android workflow builds debug APK and uploads it with a versioned name', async () => {
   const yml = await read('.github/workflows/native.yml');
   assert.match(yml, /npx cap add android/);
   assert.match(yml, /npx cap sync android/);
   assert.match(yml, /assembleDebug/);
   assert.match(yml, /app-debug\.apk/);
+  assert.match(yml, /Orbit-Calendar-\$\{VERSION\}-android\.apk/);
+  assert.match(yml, /path: native\/android\/Orbit-Calendar-\*-android\.apk/);
 });
 
 test('Android manifest patch keeps QR camera and consent-gated updates possible', async () => {

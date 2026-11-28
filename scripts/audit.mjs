@@ -46,6 +46,10 @@ check('Offline sync is encrypted and expiring', /AES-GCM/.test(await read(join(d
 check('Solid mobile topbar + locked drawer', /grid-template-rows: 40px 36px/.test(await read(join(dir,'styles.css'))) && /touch-action: pan-y/.test(await read(join(dir,'styles.css'))) && /lockDrawerHorizontalMotion/.test(await read(join(dir,'app.js'))));
 check('Topbar QR scanner + visible theme toggle', /id="syncScanBtn"/.test(await read(join(dir,'app.js'))) && /id="themeBtn"/.test(await read(join(dir,'app.js'))) && !/id="themeBtn"[^>]*desktop-only/.test(await read(join(dir,'app.js'))));
 
+check('Dark mode keeps category text readable', /--cat-tint: 30%/.test(await read(join(dir,'styles.css'))) && !/--cat-soft:\$\{/.test(await read(join(dir,'app.js'))));
+check('Sync has a camera-free file path', /id="syncSaveFile"/.test(await read(join(dir,'app.js'))) && /id="syncLoadFile"/.test(await read(join(dir,'app.js'))));
+check('Desktop camera permission is origin-scoped', /setPermissionRequestHandler/.test(await read('native/desktop/main.cjs')) && /isTrustedOrigin/.test(await read('native/desktop/main.cjs')));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

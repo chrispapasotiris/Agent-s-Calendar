@@ -10,3 +10,4 @@ native/desktop/dist/
 native/android/www/
 native/android/android/
 native/android/.gradle/
+native/android/Orbit-Calendar-*-android.apk

@@ -29,13 +29,13 @@ Actions → Build native apps → Run workflow
 
 - `orbit-desktop-windows-latest`
 - `orbit-desktop-ubuntu-latest`
-- `orbit-android-apk`
+- `orbit-android-apk` → `Orbit-Calendar-<έκδοση>-android.apk
 
 ### Με tag / Release
 
 ```bash
-git tag native-1.0.4
-git push origin native-1.0.4
+git tag native-1.0.5
+git push origin native-1.0.5
 ```
 
 Τα αρχεία θα ανέβουν και στο GitHub Release. Αν έχεις ήδη φτιάξει tag πάνω σε αποτυχημένο commit, κάνε πρώτα το fix push στο `main`, τρέξε χειροκίνητα το workflow για επιβεβαίωση, και μετά ξαναφτιάξε το tag στο σωστό commit.
@@ -68,10 +68,11 @@ sudo apt -f install
 
 ## Σημαντικές σημειώσεις
 
-- Τα Android APK προς το παρόν είναι **debug** για sideload. Δεν υπάρχει διανομή μέσω Google Play ή άλλου store.
+- Τα Android APK προς το παρόν είναι **debug** για sideload. Το Gradle παράγει `app-debug.apk`, το οποίο το workflow μετονομάζει σε `Orbit-Calendar-<έκδοση>-android.apk` πριν το ανεβάσει. Δεν υπάρχει διανομή μέσω Google Play ή άλλου store.
 - Windows/Linux installers είναι **unsigned** εκτός αν προσθέσεις code-signing certificates.
 - Για διανομή σε φίλους, προτίμησε GitHub Releases. Αν χρειαστεί μελλοντικά signed Android release, θα είναι πάλι για απευθείας διάθεση, όχι για store.
 - Το `native/desktop/config.json` μπορεί προαιρετικά να δείχνει στο GitHub Pages URL. Αν είναι κενό, χρησιμοποιεί μόνο τα bundled αρχεία.
+- Το desktop Electron δίνει πλέον άδεια κάμερας **μόνο** στο origin της εφαρμογής, ώστε να δουλεύει η σάρωση QR στον υπολογιστή.
 - Το Android manifest παίρνει αυτόματα `INTERNET` για το consent-gated update check και `CAMERA` για το QR scanner, με το camera feature ως `required="false"` ώστε να μην αποκλείονται συσκευές χωρίς κάμερα.
 
 ## Τι διορθώθηκε στο native CI

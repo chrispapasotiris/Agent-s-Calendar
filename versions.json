@@ -1,6 +1,31 @@
 {
-  "latest": "1.0.4",
+  "latest": "1.0.5",
   "releases": [
+    {
+      "version": "1.0.5",
+      "date": "2026-11-28",
+      "notes": "Διόρθωση αντίθεσης στο dark mode (κατηγορίες/chips), συγχρονισμός μέσω αρχείου για PC, fallback αντιγραφής, κάμερα στο desktop",
+      "files": [
+        "app.js",
+        "core.js",
+        "index.html",
+        "jsQR.js",
+        "qrcode.min.js",
+        "storage.js",
+        "styles.css",
+        "sync.js"
+      ],
+      "integrity": {
+        "app.js": "sha256-t/hrrHwtYvalHSEsJrx7wCaZbIeFmg1Ui+rK7KP1HwU=",
+        "core.js": "sha256-2m0apQYpYymKODMd85tTKKfpr/Nf3XMRkBhdIdfpHmw=",
+        "index.html": "sha256-OE6ssNOhT89HeS19/JMiGEElGDpld3HEYoNZRq3auJQ=",
+        "jsQR.js": "sha256-G3HCY1BmtgIIG1gsUbH77sPmyENPgW5ZhlF1oltsG0o=",
+        "qrcode.min.js": "sha256-+QsD/j37C40GQimQD5D8CnOJku0QJNoDqjh87tAdEpo=",
+        "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
+        "styles.css": "sha256-OeAaSYSB5f72zVh0b1IO2LzEGAaWZuZPlqqjha9WS+w=",
+        "sync.js": "sha256-eI2BtrwBn4mYHzKhu/49vmxyv4f+0oTuOVOvUFd2Ono="
+      }
+    },
     {
       "version": "1.0.4",
       "date": "2026-11-28",

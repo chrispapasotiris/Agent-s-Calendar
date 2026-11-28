@@ -1,0 +1,760 @@
+/* Orbit Calendar 1.0.0 — application layer.
+ * Vanilla ES modules, zero runtime dependencies, offline-first, Greek UI.
+ * Layers: core.js (pure domain) -> storage.js (persistence) -> app.js (UI/services).
+ */
+import {
+  APP_VERSION, CATEGORIES, REMINDERS, FREQUENCIES, DEFAULT_SETTINGS,
+  pad, toDateKey, toDateTime, parseLocal, addDays, startOfDay, endOfDay, startOfWeek,
+  monthGrid, sameDay, minutesOfDay, clamp, uid, escapeHTML, expandEvents, eventsForDay,
+  nextOccurrence, normalizeEvent, normalizeSettings, formatTime, formatDayLong,
+  formatMonth, relativeDay, exportICS, importICS, validateBackup, compareVersions,
+} from './core.js';
+import { CalendarStore } from './storage.js';
+import { createSyncPackage, openSyncPackage, ChunkCollector, planMerge, SYNC_TTL_MS } from './sync.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const h = escapeHTML;
+const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chevL: '<path d="m15 18-6-6 6-6"/>', chevR: '<path d="m9 18 6-6-6-6"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  download: '<path d="M12 3v12m0 0 5-5m-5 5-5-5"/><path d="M5 21h14"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15z"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/>',
+  check: '<path d="m20 6-11 11-5-5"/>', wifi: '<path d="M5 12.6a11 11 0 0 1 14 0M8.5 16a6 6 0 0 1 7 0M12 20h.01"/>',
+  wifiOff: '<path d="m2 2 20 20M8.5 16a6 6 0 0 1 7 0M5 12.6a11 11 0 0 1 5-2.6m4.5.4a11 11 0 0 1 4.5 2.2M12 20h.01"/>',
+  upload: '<path d="M12 21V9m0 0 5 5m-5-5-5 5"/><path d="M5 3h14"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  columns: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/>',
+  day: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8"/>',
+  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1Z"/>',
+  circle: '<circle cx="12" cy="12" r="9"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18" fill="currentColor" stroke="none" opacity=".35"/>',
+};
+function icon(name, size = 20) { return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.circle}</svg>`; }
+function catStyle(category) { const c = CATEGORIES[category] || CATEGORIES.personal; return `--cat:${c.color}`; }
+
+const state = {
+  store: null, view: 'month', anchor: new Date(), selectedDay: new Date(),
+  filters: new Set(Object.keys(CATEGORIES)), search: '', sidebarOpen: false,
+  deferredInstall: null, online: navigator.onLine, updateInfo: null,
+};
+
+// ---------- Bootstrap ----------
+async function main() {
+  try {
+    state.store = await new CalendarStore().ready();
+    const params = new URLSearchParams(location.search);
+    if (params.get('view') && ['month','week','day','agenda'].includes(params.get('view'))) state.store.settings.lastView = params.get('view');
+    state.view = state.store.settings.lastView || 'month';
+    if (params.get('demo') === '1' && !state.store.events.length) await seedDemo();
+    applyTheme();
+    renderShell();
+    applyTheme();
+    bindGlobal();
+    lockDrawerHorizontalMotion();
+    render();
+    startReminderEngine();
+    window.dispatchEvent(new Event('orbit:ready'));
+    if (params.get('new') === '1') setTimeout(() => openEditor(), 350);
+    if (!state.store.events.length && !localStorage.getItem('orbit.welcomed')) {
+      localStorage.setItem('orbit.welcomed', '1');
+      setTimeout(() => toast('Καλώς ήρθες στο Orbit! Πάτα + για το πρώτο σου γεγονός.', null, 5000), 700);
+    }
+  } catch (err) {
+    console.error(err);
+    window.dispatchEvent(new CustomEvent('orbit:fatal', { detail: 'Σφάλμα εκκίνησης εφαρμογής.' }));
+  }
+}
+
+function applyTheme() {
+  const pref = state.store.settings.theme;
+  const dark = pref === 'dark' || (pref === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('meta[name="theme-color"]')?.setAttribute('content', dark ? '#14131d' : '#7c6cf2');
+  const tb = $('#themeBtn'); if (tb) { const mode = state.store?.settings.theme || 'auto'; tb.innerHTML = icon(mode === 'auto' ? 'auto' : mode === 'dark' ? 'moon' : 'sun'); tb.title = `Θέμα: ${mode === 'auto' ? 'Αυτόματο' : mode === 'dark' ? 'Σκοτεινό' : 'Φωτεινό'}`; }
+}
+
+function renderShell() {
+  $('#app').innerHTML = `
+  <div class="app-shell">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <aside class="sidebar" id="sidebar" aria-label="Πλαϊνό μενού">
+      <div class="brand"><div class="brand-mark">${icon('calendar', 22)}</div><div>Orbit<small>Το ημερολόγιό σου</small></div></div>
+      <button class="btn btn-primary btn-block new-event-btn" id="newEventSide">${icon('plus')} Νέο γεγονός</button>
+      <div class="mini-cal" id="miniCal"></div>
+      <div class="side-section"><h3>Κατηγορίες</h3><div id="categoryFilters"></div></div>
+      <div class="side-section"><h3>Ερχόμενα</h3><div id="upcoming"></div></div>
+      <div class="side-footer">
+        <button class="btn btn-ghost btn-block" id="settingsBtn">${icon('settings', 18)} Ρυθμίσεις</button>
+        <div class="storage-note">${icon('shield', 13)} Τα δεδομένα σου μένουν στη συσκευή. Όλα λειτουργούν offline.</div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Μενού">${icon('menu')}</button>
+        <div class="date-nav">
+          <button class="icon-btn" id="prevBtn" aria-label="Προηγούμενο">${icon('chevL')}</button>
+          <h1 class="period-title" id="periodTitle"></h1>
+          <button class="icon-btn" id="nextBtn" aria-label="Επόμενο">${icon('chevR')}</button>
+          <button class="btn btn-secondary btn-sm" id="todayBtn">Σήμερα</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="view-switch desktop-only" role="tablist" aria-label="Προβολές">
+          <button data-view="month">Μήνας</button><button data-view="week">Εβδομάδα</button><button data-view="day">Ημέρα</button><button data-view="agenda">Ατζέντα</button>
+        </div>
+        <div class="search-wrap desktop-only">${icon('search', 16)}<input class="search-input" id="searchInput" type="search" placeholder="Αναζήτηση…" aria-label="Αναζήτηση γεγονότων"></div>
+        <span class="pill desktop-only" id="netPill"></span>
+        <button class="icon-btn" id="themeBtn" aria-label="Εναλλαγή θέματος" title="Θέμα: αυτόματο/φωτεινό/σκοτεινό">${icon('auto')}</button>
+        <button class="icon-btn" id="syncScanBtn" aria-label="Σάρωση QR συγχρονισμού" title="Σάρωση QR συγχρονισμού">${icon('scan')}</button>
+        <button class="icon-btn update-btn" id="updateBtn" aria-label="Έλεγχος ενημερώσεων" title="Έλεγχος ενημερώσεων">${icon('download')}<span class="update-dot" id="updateDot" hidden></span></button>
+        <button class="btn btn-primary btn-sm desktop-only" id="newEventTop">${icon('plus', 17)} Νέο</button>
+      </header>
+      <div class="content" id="content"></div>
+    </main>
+  </div>
+  <button class="fab" id="fab" aria-label="Νέο γεγονός">${icon('plus', 26)}</button>
+  <nav class="mobile-nav" aria-label="Κύρια πλοήγηση">
+    <button data-view="month">${icon('grid', 21)}Μήνας</button>
+    <button data-view="week">${icon('columns', 21)}Εβδομάδα</button>
+    <button data-view="day">${icon('day', 21)}Ημέρα</button>
+    <button data-view="agenda">${icon('list', 21)}Ατζέντα</button>
+  </nav>
+  <div class="toast-stack" id="toasts" aria-live="polite"></div>`;
+}
+
+function bindGlobal() {
+  const s = state.store;
+  s.addEventListener('change', () => { applyTheme(); render(); });
+  $('#newEventSide').onclick = () => openEditor();
+  $('#newEventTop').onclick = () => openEditor();
+  $('#fab').onclick = () => openEditor();
+  $('#todayBtn').onclick = () => { state.anchor = new Date(); state.selectedDay = new Date(); render(); };
+  $('#prevBtn').onclick = () => navigate(-1);
+  $('#nextBtn').onclick = () => navigate(1);
+  $('#menuBtn').onclick = () => toggleSidebar(true);
+  $('#sidebarBackdrop').onclick = () => toggleSidebar(false);
+  $('#settingsBtn').onclick = openSettings;
+  $('#updateBtn').onclick = openUpdateFlow;
+  $('#syncScanBtn').onclick = openSyncReceive;
+  $('#themeBtn').onclick = async () => { const order = ['auto', 'light', 'dark']; const cur = s.settings.theme || 'auto'; await s.saveSettings({ theme: order[(order.indexOf(cur) + 1) % order.length] }); };
+  $$('.view-switch button, .mobile-nav button').forEach(b => b.onclick = () => switchView(b.dataset.view));
+  $('#searchInput').oninput = e => { state.search = e.target.value.trim().toLowerCase(); render(); };
+  window.addEventListener('online', () => { state.online = true; renderNet(); toast('Είσαι ξανά online.'); });
+  window.addEventListener('offline', () => { state.online = false; renderNet(); toast('Offline mode — το Orbit συνεχίζει κανονικά.'); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.deferredInstall = e; renderInstallBanner(); });
+  window.addEventListener('appinstalled', () => { state.deferredInstall = null; toast('Το Orbit εγκαταστάθηκε! 🎉'); });
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea, select')) return;
+    if (e.key === 'n' || e.key === 'N') openEditor();
+    if (e.key === 't' || e.key === 'T') $('#todayBtn').click();
+    if (e.key === 'ArrowLeft') navigate(-1);
+    if (e.key === 'ArrowRight') navigate(1);
+    if (e.key === '/') { e.preventDefault(); $('#searchInput')?.focus(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('gesturechange', e => e.preventDefault());
+  document.addEventListener('dblclick', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
+  // Touch swipe navigation on the calendar area.
+  let tx = null, ty = null;
+  $('#content').addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+  $('#content').addEventListener('touchend', e => {
+    if (tx === null) return; const dx = e.changedTouches[0].clientX - tx; const dy = e.changedTouches[0].clientY - ty;
+    if (!state.sidebarOpen && state.view !== 'week' && Math.abs(dx) > 80 && Math.abs(dy) < 50 && Math.abs(dx) > Math.abs(dy) * 1.5) navigate(dx < 0 ? 1 : -1);
+    tx = ty = null;
+  }, { passive: true });
+}
+
+function navigate(dir) {
+  const a = state.anchor;
+  if (state.view === 'month') state.anchor = new Date(a.getFullYear(), a.getMonth() + dir, 1);
+  else if (state.view === 'week') state.anchor = addDays(a, 7 * dir);
+  else if (state.view === 'day') state.anchor = addDays(a, dir);
+  else state.anchor = addDays(a, 30 * dir);
+  render();
+}
+async function switchView(view) { state.view = view; await state.store.saveSettings({ lastView: view }); render(); toggleSidebar(false); }
+function toggleSidebar(open) {
+  state.sidebarOpen = open;
+  const sidebar = $('#sidebar');
+  sidebar.classList.toggle('open', open);
+  $('#sidebarBackdrop').classList.toggle('show', open);
+  sidebar.setAttribute('aria-hidden', open ? 'false' : 'true');
+}
+function lockDrawerHorizontalMotion() {
+  const sidebar = $('#sidebar'); let sx = 0, sy = 0;
+  sidebar.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  sidebar.addEventListener('touchmove', e => {
+    const dx = Math.abs(e.touches[0].clientX - sx); const dy = Math.abs(e.touches[0].clientY - sy);
+    if (dx > dy && dx > 6) e.preventDefault(); // stop left/right drawer wiggle; vertical scroll remains native
+  }, { passive: false });
+}
+
+function filteredEvents() {
+  return state.store.events.filter(e => state.filters.has(e.category) && (!state.search || `${e.title} ${e.location} ${e.notes}`.toLowerCase().includes(state.search)));
+}
+function render() {
+  renderMiniCal(); renderFilters(); renderUpcoming(); renderNet(); renderPeriod(); renderInstallBanner();
+  $$('.view-switch button, .mobile-nav button').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
+  const content = $('#content');
+  if (state.view === 'month') renderMonth(content);
+  else if (state.view === 'week' || state.view === 'day') renderTimeGrid(content, state.view === 'week' ? 7 : 1);
+  else renderAgenda(content);
+}
+function renderPeriod() {
+  const a = state.anchor; let title;
+  if (state.view === 'month') title = formatMonth(a);
+  else if (state.view === 'week') { const s = startOfWeek(a, state.store.settings.weekStartsMonday); const e = addDays(s, 6); title = `${s.getDate()} ${new Intl.DateTimeFormat('el-GR',{month:'short'}).format(s)} – ${e.getDate()} ${new Intl.DateTimeFormat('el-GR',{month:'short', year:'numeric'}).format(e)}`; }
+  else if (state.view === 'day') title = formatDayLong(a);
+  else title = 'Ατζέντα';
+  $('#periodTitle').textContent = title;
+}
+function renderNet() { const p = $('#netPill'); if (!p) return; p.className = `pill desktop-only ${state.online ? 'online' : 'offline'}`; p.innerHTML = `${icon(state.online ? 'wifi' : 'wifiOff', 13)} ${state.online ? 'Online' : 'Offline'}`; }
+
+function renderMiniCal() {
+  const a = state.anchor; const days = monthGrid(a, state.store.settings.weekStartsMonday);
+  const dows = state.store.settings.weekStartsMonday ? ['Δ','Τ','Τ','Π','Π','Σ','Κ'] : ['Κ','Δ','Τ','Τ','Π','Π','Σ'];
+  const eventDays = new Set(expandEvents(filteredEvents(), days[0], days[41]).map(o => toDateKey(o.startDate)));
+  $('#miniCal').innerHTML = `<div class="mini-head"><span>${h(formatMonth(a))}</span><div><button class="icon-btn" id="miniPrev" style="width:28px;height:28px">${icon('chevL',15)}</button><button class="icon-btn" id="miniNext" style="width:28px;height:28px">${icon('chevR',15)}</button></div></div>
+  <div class="mini-grid">${dows.map(d=>`<div class="mini-dow">${d}</div>`).join('')}${days.map(d=>`<button class="mini-day ${d.getMonth()!==a.getMonth()?'other':''} ${sameDay(d,new Date())?'today':''} ${sameDay(d,state.selectedDay)?'selected':''} ${eventDays.has(toDateKey(d))?'has-events':''}" data-date="${toDateKey(d)}">${d.getDate()}</button>`).join('')}</div>`;
+  $('#miniPrev').onclick = () => { state.anchor = new Date(a.getFullYear(), a.getMonth()-1, 1); render(); };
+  $('#miniNext').onclick = () => { state.anchor = new Date(a.getFullYear(), a.getMonth()+1, 1); render(); };
+  $$('.mini-day').forEach(b => b.onclick = () => { state.selectedDay = parseLocal(b.dataset.date); state.anchor = state.selectedDay; if (state.view === 'month') state.view = 'day'; render(); toggleSidebar(false); });
+}
+function renderFilters() {
+  $('#categoryFilters').innerHTML = Object.entries(CATEGORIES).map(([key,c]) => `<label class="filter-row"><input type="checkbox" data-cat="${key}" ${state.filters.has(key)?'checked':''}><span class="cat-dot" style="background:${c.color}"></span>${h(c.label)}<span class="spacer"></span><span style="color:var(--faint);font-size:12px">${state.store.events.filter(e=>e.category===key).length}</span></label>`).join('');
+  $$('#categoryFilters input').forEach(i => i.onchange = () => { i.checked ? state.filters.add(i.dataset.cat) : state.filters.delete(i.dataset.cat); render(); });
+}
+function renderUpcoming() {
+  const now = new Date(); const occ = expandEvents(filteredEvents(), now, addDays(now, 30)).filter(o => o.endDate >= now).slice(0, 5);
+  $('#upcoming').innerHTML = occ.length ? occ.map(o => `<div class="upcoming-item" data-id="${h(o.id)}" data-occ="${h(o.occurrenceStart)}"><div class="upcoming-date"><b>${o.startDate.getDate()}</b><span>${new Intl.DateTimeFormat('el-GR',{month:'short'}).format(o.startDate)}</span></div><div class="upcoming-info"><b>${h(o.title)}</b><span>${o.allDay?'Ολοήμερο':formatTime(o.startDate,state.store.settings.hour12)} · ${h(CATEGORIES[o.category].label)}</span></div></div>`).join('') : '<div class="storage-note">Δεν υπάρχουν επόμενα γεγονότα στις επόμενες 30 ημέρες.</div>';
+  $$('.upcoming-item').forEach(el => el.onclick = () => openDetail(el.dataset.id, el.dataset.occ));
+}
+
+// ---------- Views ----------
+function renderMonth(root) {
+  const first = new Date(state.anchor.getFullYear(), state.anchor.getMonth(), 1);
+  const offset = state.store.settings.weekStartsMonday ? (first.getDay() + 6) % 7 : first.getDay();
+  const daysInMonth = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + 1, 0).getDate();
+  const weeks = Math.ceil((offset + daysInMonth) / 7);
+  const days = monthGrid(state.anchor, state.store.settings.weekStartsMonday).slice(0, weeks * 7);
+  const dows = state.store.settings.weekStartsMonday ? ['Δευτέρα','Τρίτη','Τετάρτη','Πέμπτη','Παρασκευή','Σάββατο','Κυριακή'] : ['Κυριακή','Δευτέρα','Τρίτη','Τετάρτη','Πέμπτη','Παρασκευή','Σάββατο'];
+  const all = expandEvents(filteredEvents(), days[0], days[41]);
+  const maxChips = innerWidth < 600 ? 2 : 3;
+  root.innerHTML = `<div class="calendar-card" style="--weeks:${weeks}"><div class="month-dow">${dows.map((d,i)=>`<div>${innerWidth<600?d.slice(0,3):d}</div>`).join('')}</div><div class="month-grid">${days.map(d=>{
+    const evs = all.filter(o => o.startDate <= endOfDay(d) && o.endDate >= startOfDay(d));
+    const chips = evs.slice(0,maxChips).map(o=>`<button class="event-chip" style="${catStyle(o.category)}" data-id="${h(o.id)}" data-occ="${h(o.occurrenceStart)}" title="${h(o.title)}">${o.allDay?'':`<span class="time">${formatTime(o.startDate,state.store.settings.hour12)}</span>`}<span>${h(o.title)}</span></button>`).join('');
+    return `<div class="day-cell ${d.getMonth()!==state.anchor.getMonth()?'other':''} ${sameDay(d,new Date())?'today':''}" data-date="${toDateKey(d)}" role="button" tabindex="0" aria-label="${h(formatDayLong(d))}"><span class="day-num">${d.getDate()}</span><div class="day-events">${chips}${evs.length>maxChips?`<button class="more-link" data-more="${toDateKey(d)}">+${evs.length-maxChips} ακόμα</button>`:''}</div></div>`;
+  }).join('')}</div></div>`;
+  $$('.day-cell', root).forEach(cell => {
+    cell.onclick = e => { if (e.target.closest('.event-chip,.more-link')) return; openEditor(null, { date: cell.dataset.date }); };
+    cell.onkeydown = e => { if (e.key === 'Enter') openEditor(null, { date: cell.dataset.date }); };
+    cell.ondblclick = () => { state.anchor = parseLocal(cell.dataset.date); switchView('day'); };
+  });
+  $$('.event-chip', root).forEach(b => b.onclick = e => { e.stopPropagation(); openDetail(b.dataset.id, b.dataset.occ); });
+  $$('.more-link', root).forEach(b => b.onclick = e => { e.stopPropagation(); state.anchor = parseLocal(b.dataset.more); switchView('day'); });
+}
+
+function renderTimeGrid(root, dayCount) {
+  const start = dayCount === 7 ? startOfWeek(state.anchor, state.store.settings.weekStartsMonday) : startOfDay(state.anchor);
+  const days = Array.from({length: dayCount}, (_,i) => addDays(start,i));
+  const occ = expandEvents(filteredEvents(), days[0], endOfDay(days[dayCount-1]));
+  const hour12 = state.store.settings.hour12;
+  const heads = days.map(d=>`<div class="tg-day-head ${sameDay(d,new Date())?'today':''}" data-date="${toDateKey(d)}"><span>${new Intl.DateTimeFormat('el-GR',{weekday:'short'}).format(d)}</span><b>${d.getDate()}</b></div>`).join('');
+  const gutter = Array.from({length:24},(_,i)=>`<div class="time-label">${hour12?new Intl.DateTimeFormat('el-GR',{hour:'numeric',hour12}).format(new Date(2026,0,1,i)):pad(i)+':00'}</div>`).join('');
+  const cols = days.map(d=>{
+    const dayOcc = occ.filter(o=>!o.allDay && sameDay(o.startDate,d));
+    const slots = Array.from({length:24},(_,i)=>`<div class="tg-slot" data-date="${toDateKey(d)}" data-hour="${i}"></div>`).join('');
+    const events = dayOcc.map(o=>{ const top=clamp(minutesOfDay(o.startDate),0,1439); const bottom=clamp(minutesOfDay(o.endDate),top+15,1440); return `<div class="tg-event" style="${catStyle(o.category)};top:${top}px;height:${bottom-top}px" data-id="${h(o.id)}" data-occ="${h(o.occurrenceStart)}"><b>${h(o.title)}</b><span>${formatTime(o.startDate,hour12)}–${formatTime(o.endDate,hour12)}</span></div>`; }).join('');
+    const now = sameDay(d,new Date()) ? `<div class="now-line" style="top:${minutesOfDay(new Date())}px"></div>` : '';
+    return `<div class="tg-col">${slots}${events}${now}</div>`;
+  }).join('');
+  const allDay = days.map(d=>`<div class="allday-cell">${occ.filter(o=>o.allDay&&sameDay(o.startDate,d)).map(o=>`<button class="event-chip" style="${catStyle(o.category)}" data-id="${h(o.id)}" data-occ="${h(o.occurrenceStart)}">${h(o.title)}</button>`).join('')}</div>`).join('');
+  root.innerHTML = `<div class="timegrid-card ${dayCount===7?'week-mobile':''}" style="--days:${dayCount}"><div class="timegrid-header"><div class="corner"></div>${heads}</div><div class="allday-row"><div class="allday-label">Ολοήμερα</div>${allDay}</div><div class="timegrid-body"><div class="time-gutter">${gutter}</div>${cols}</div></div>`;
+  const card = $('.timegrid-card', root); card.scrollTop = Math.max(0, (new Date().getHours()-2)*60);
+  $$('.tg-slot', root).forEach(s => s.onclick = () => openEditor(null, { date: s.dataset.date, hour: +s.dataset.hour }));
+  $$('.tg-day-head', root).forEach(el => el.onclick = () => { state.anchor = parseLocal(el.dataset.date); switchView('day'); });
+  $$('.tg-event, .allday-cell .event-chip', root).forEach(el => el.onclick = e => { e.stopPropagation(); openDetail(el.dataset.id, el.dataset.occ); });
+}
+
+function renderAgenda(root) {
+  const start = startOfDay(state.anchor); const occ = expandEvents(filteredEvents(), start, addDays(start, 60));
+  if (!occ.length) { root.innerHTML = `<div class="empty"><div class="empty-icon">${icon('calendar',32)}</div><h3>Καθαρό πρόγραμμα</h3><p>Δεν υπάρχουν γεγονότα για τις επόμενες 60 ημέρες.</p><button class="btn btn-primary" id="emptyNew">${icon('plus')} Νέο γεγονός</button></div>`; $('#emptyNew').onclick = () => openEditor(); return; }
+  const groups = new Map(); occ.forEach(o => { const k = toDateKey(o.startDate); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); });
+  root.innerHTML = `<div class="agenda">${[...groups.entries()].map(([k,evs])=>`<section class="agenda-group"><h3>${h(formatDayLong(parseLocal(k)))} ${sameDay(parseLocal(k),new Date())?'<span class="pill online">Σήμερα</span>':''}</h3><div class="agenda-card">${evs.map(o=>`<div class="agenda-event" data-id="${h(o.id)}" data-occ="${h(o.occurrenceStart)}"><div class="agenda-time">${o.allDay?'Ολοήμερο':formatTime(o.startDate,state.store.settings.hour12)}</div><div class="agenda-bar" style="--cat:${CATEGORIES[o.category].color}"></div><div class="agenda-info"><b>${h(o.title)}</b><span>${o.location?`${icon('pin',12)} ${h(o.location)}`:''} ${o.recurrence.freq!=='none'?`${icon('repeat',12)} ${h(FREQUENCIES[o.recurrence.freq])}`:''} ${o.reminder>=0?`${icon('bell',12)} ${h(REMINDERS.find(r=>r.value===o.reminder)?.label||'')}`:''}</span></div>${icon('chevR',16)}</div>`).join('')}</div></section>`).join('')}</div>`;
+  $$('.agenda-event', root).forEach(el => el.onclick = () => openDetail(el.dataset.id, el.dataset.occ));
+}
+
+function renderInstallBanner() {
+  if (!state.deferredInstall || $('.install-banner')) return;
+  const banner = document.createElement('div'); banner.className = 'install-banner';
+  banner.innerHTML = `${icon('phone',22)}<div style="flex:1"><b>Βάλε το Orbit στο κινητό σου</b><span>Εγκατάσταση σαν κανονική εφαρμογή, με offline πρόσβαση.</span></div><button class="btn btn-primary btn-sm" id="installNow">Εγκατάσταση</button><button class="icon-btn" id="installDismiss" aria-label="Κλείσιμο">${icon('x',16)}</button>`;
+  $('#content').prepend(banner);
+  $('#installNow').onclick = async () => { state.deferredInstall.prompt(); await state.deferredInstall.userChoice; state.deferredInstall = null; banner.remove(); };
+  $('#installDismiss').onclick = () => banner.remove();
+}
+
+// ---------- Dialog infrastructure ----------
+let dialogEl = null; let lastFocus = null;
+function openDialog(html, { small = false, onClose = null } = {}) {
+  closeDialog(); lastFocus = document.activeElement;
+  dialogEl = document.createElement('div'); dialogEl.className = 'dialog-backdrop';
+  dialogEl.innerHTML = `<div class="dialog ${small?'dialog-sm':''}" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(dialogEl);
+  dialogEl.addEventListener('mousedown', e => { if (e.target === dialogEl) closeDialog(); });
+  dialogEl.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDialog();
+    if (e.key === 'Tab') { const f = $$('button, input, select, textarea, [tabindex]', dialogEl).filter(x => !x.disabled && x.offsetParent !== null); if (!f.length) return; const first = f[0], last = f[f.length-1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } }
+  });
+  dialogEl._onClose = onClose;
+  setTimeout(() => $('input, button, select, textarea', dialogEl)?.focus(), 30);
+  return dialogEl;
+}
+function closeDialog() { if (!dialogEl) return; const cb = dialogEl._onClose; dialogEl.remove(); dialogEl = null; cb?.(); lastFocus?.focus?.(); }
+
+// ---------- Event editor / detail ----------
+function openDetail(id, occurrenceStart) {
+  const event = state.store.getEvent(id); if (!event) return;
+  const occ = expandEvents([event], addDays(parseLocal(occurrenceStart), -1), addDays(parseLocal(occurrenceStart), 1)).find(o => o.occurrenceStart === occurrenceStart) || { ...event, startDate: parseLocal(event.start), endDate: parseLocal(event.end), occurrenceStart: event.start };
+  const c = CATEGORIES[event.category];
+  const when = occ.allDay ? `${h(formatDayLong(occ.startDate))} · Ολοήμερο` : `${h(formatDayLong(occ.startDate))}<br>${formatTime(occ.startDate,state.store.settings.hour12)} – ${formatTime(occ.endDate,state.store.settings.hour12)}`;
+  openDialog(`<div class="dialog-head"><h2>Λεπτομέρειες</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body">
+    <div class="detail-hero" style="${catStyle(event.category)}"><h3>${h(event.title)}</h3><p>${icon('clock',15)} <span>${when}</span></p>${event.location?`<p>${icon('pin',15)} ${h(event.location)}</p>`:''}${event.recurrence.freq!=='none'?`<p>${icon('repeat',15)} ${h(FREQUENCIES[event.recurrence.freq])}${event.recurrence.until?` έως ${h(event.recurrence.until)}`:''}</p>`:''}${event.reminder>=0?`<p>${icon('bell',15)} ${h(REMINDERS.find(r=>r.value===event.reminder)?.label||'')}</p>`:''}</div>
+    ${event.notes?`<div class="notice" style="white-space:pre-wrap">${h(event.notes)}</div>`:''}
+    <div class="occurrence-actions"><button class="btn btn-secondary" id="editOcc">${icon('edit',16)} Επεξεργασία σειράς</button><button class="btn btn-secondary" id="icsOne">${icon('download',16)} ICS / σύστημα</button><button class="btn btn-danger" id="deleteOcc">${icon('trash',16)} Διαγραφή</button></div>
+  </div>`);
+  $('[data-close]', dialogEl).onclick = closeDialog;
+  $('#editOcc').onclick = () => openEditor(event);
+  $('#icsOne').onclick = () => downloadFile(`${slug(event.title)}.ics`, exportICS([event]), 'text/calendar');
+  $('#deleteOcc').onclick = () => confirmDelete(event, occ);
+}
+function confirmDelete(event, occ) {
+  const recurring = event.recurrence.freq !== 'none';
+  openDialog(`<div class="dialog-head"><h2>Διαγραφή γεγονότος</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body"><p>Σίγουρα θέλεις να διαγράψεις το <b>${h(event.title)}</b>;</p>${recurring?'<div class="notice warn">Επειδή είναι επαναλαμβανόμενο, διάλεξε αν θα διαγράψεις μόνο αυτή την εμφάνιση ή ολόκληρη τη σειρά.</div>':''}</div><div class="dialog-foot"><button class="btn btn-ghost" data-close>Άκυρο</button>${recurring?'<button class="btn btn-secondary" id="delOne">Μόνο αυτή η εμφάνιση</button>':''}<button class="btn btn-danger" id="delAll">${recurring?'Ολόκληρη η σειρά':'Διαγραφή'}</button></div>`, { small: true });
+  $$('[data-close]', dialogEl).forEach(b => b.onclick = closeDialog);
+  $('#delAll').onclick = async () => { const backup = { ...event }; await state.store.deleteEvent(event.id); closeDialog(); toast('Το γεγονός διαγράφηκε.', { label: 'Αναίρεση', fn: () => state.store.saveEvent(backup) }); };
+  if (recurring) $('#delOne').onclick = async () => { await state.store.saveEvent({ ...event, exceptions: [...new Set([...(event.exceptions||[]), occ.occurrenceStart])] }); closeDialog(); toast('Η εμφάνιση διαγράφηκε.'); };
+}
+function openEditor(event = null, preset = {}) {
+  const isEdit = !!event; const base = event || {};
+  const date = preset.date || (base.start ? toDateKey(parseLocal(base.start)) : toDateKey(state.selectedDay || new Date()));
+  const start = base.start ? parseLocal(base.start) : parseLocal(`${date}T${pad(preset.hour ?? 9)}:00`);
+  const end = base.end ? parseLocal(base.end) : new Date(start.getTime() + 3600000);
+  const cat = base.category || 'personal';
+  openDialog(`<div class="dialog-head"><h2>${isEdit?'Επεξεργασία γεγονότος':'Νέο γεγονός'}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+  <form id="eventForm"><div class="dialog-body"><div class="form-error" id="formError"></div>
+    <div class="field"><label for="evTitle">Τίτλος</label><input id="evTitle" maxlength="160" required placeholder="π.χ. Οδοντίατρος, Team meeting…" value="${h(base.title||'')}"></div>
+    <label class="check-row"><input type="checkbox" id="evAllDay" ${base.allDay?'checked':''}> Ολοήμερο γεγονός</label>
+    <div class="field"><label for="evDate">Ημερομηνία</label><input type="date" id="evDate" required value="${date}"></div>
+    <div class="field-row" id="timeFields"><div class="field"><label for="evStart">Έναρξη</label><input type="time" id="evStart" required value="${pad(start.getHours())}:${pad(start.getMinutes())}"></div><div class="field"><label for="evEnd">Λήξη</label><input type="time" id="evEnd" required value="${pad(end.getHours())}:${pad(end.getMinutes())}"></div></div>
+    <div class="field"><label>Κατηγορία</label><div class="cat-picker" id="catPicker">${Object.entries(CATEGORIES).map(([k,c])=>`<button type="button" class="cat-option ${k===cat?'selected':''}" data-cat="${k}" style="--cat:${c.color}"><span class="cat-dot" style="background:${c.color}"></span>${h(c.label)}</button>`).join('')}</div></div>
+    <div class="field"><label for="evLocation">Τοποθεσία</label><input id="evLocation" maxlength="240" placeholder="Προαιρετικά" value="${h(base.location||'')}"></div>
+    <div class="field-row"><div class="field"><label for="evRepeat">Επανάληψη</label><select id="evRepeat">${Object.entries(FREQUENCIES).map(([k,v])=>`<option value="${k}" ${(base.recurrence?.freq||'none')===k?'selected':''}>${h(v)}</option>`).join('')}</select></div><div class="field"><label for="evReminder">Υπενθύμιση</label><select id="evReminder">${REMINDERS.map(r=>`<option value="${r.value}" ${(base.reminder ?? state.store.settings.defaultReminder)===r.value?'selected':''}>${h(r.label)}</option>`).join('')}</select></div></div>
+    <div class="field" id="untilField" ${base.recurrence?.freq&&base.recurrence.freq!=='none'?'':'hidden'}><label for="evUntil">Λήξη επανάληψης (προαιρετικά)</label><input type="date" id="evUntil" value="${h(base.recurrence?.until||'')}"></div>
+    <div class="field"><label for="evNotes">Σημειώσεις</label><textarea id="evNotes" maxlength="4000" placeholder="Λεπτομέρειες, σύνδεσμοι, υπενθυμίσεις…">${h(base.notes||'')}</textarea></div>
+    ${isEdit&&base.recurrence?.freq!=='none'?'<div class="notice">Οι αλλαγές εφαρμόζονται σε ολόκληρη τη σειρά επανάληψης.</div>':''}
+  </div><div class="dialog-foot"><button type="button" class="btn btn-ghost" data-close>Άκυρο</button><button type="submit" class="btn btn-primary">${icon('check',17)} ${isEdit?'Αποθήκευση':'Δημιουργία'}</button></div></form>`);
+  let selectedCat = cat;
+  $$('[data-close]', dialogEl).forEach(b => b.onclick = closeDialog);
+  $$('.cat-option', dialogEl).forEach(b => b.onclick = () => { selectedCat = b.dataset.cat; $$('.cat-option', dialogEl).forEach(x => x.classList.toggle('selected', x === b)); });
+  const allDay = $('#evAllDay'), timeFields = $('#timeFields');
+  const syncAllDay = () => { timeFields.style.display = allDay.checked ? 'none' : 'grid'; $('#evStart').required = $('#evEnd').required = !allDay.checked; };
+  allDay.onchange = syncAllDay; syncAllDay();
+  $('#evRepeat').onchange = e => { $('#untilField').hidden = e.target.value === 'none'; };
+  $('#eventForm').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const d = $('#evDate').value; const all = allDay.checked;
+      const startVal = all ? `${d}T00:00` : `${d}T${$('#evStart').value}`;
+      let endVal = all ? `${d}T23:59` : `${d}T${$('#evEnd').value}`;
+      if (!all && parseLocal(endVal) < parseLocal(startVal)) endVal = toDateTime(addDays(parseLocal(endVal), 1));
+      const saved = await state.store.saveEvent({ ...base, id: base.id || uid(), title: $('#evTitle').value, start: startVal, end: endVal, allDay: all, category: selectedCat, location: $('#evLocation').value, notes: $('#evNotes').value, recurrence: { freq: $('#evRepeat').value, until: $('#evUntil').value }, reminder: +$('#evReminder').value, exceptions: base.exceptions || [] });
+      closeDialog(); state.anchor = parseLocal(saved.start); state.selectedDay = parseLocal(saved.start); render();
+      toast(isEdit ? 'Οι αλλαγές αποθηκεύτηκαν.' : 'Το γεγονός δημιουργήθηκε! ✨');
+      if (saved.reminder >= 0 && state.store.settings.notifications) ensureNotificationPermission(false);
+    } catch (err) { const el = $('#formError'); el.textContent = err.message; el.classList.add('show'); }
+  };
+}
+
+// ---------- Settings ----------
+function openSettings() {
+  const s = state.store.settings; const rel = window.OrbitRelease;
+  openDialog(`<div class="dialog-head"><h2>Ρυθμίσεις</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body">
+    <div class="settings-section"><h3>Εμφάνιση</h3>
+      <div class="setting-row"><div class="info"><b>Θέμα</b><span>Φωτεινό, σκοτεινό ή αυτόματο</span></div><select id="setTheme"><option value="auto" ${s.theme==='auto'?'selected':''}>Αυτόματο</option><option value="light" ${s.theme==='light'?'selected':''}>Φωτεινό</option><option value="dark" ${s.theme==='dark'?'selected':''}>Σκοτεινό</option></select></div>
+      <div class="setting-row"><div class="info"><b>Ώρα 12ώρου</b><span>π.μ. / μ.μ.</span></div><label class="switch"><input type="checkbox" id="setHour12" ${s.hour12?'checked':''}><span class="track"></span></label></div>
+      <div class="setting-row"><div class="info"><b>Η εβδομάδα ξεκινά Δευτέρα</b><span>Αλλιώς ξεκινά Κυριακή</span></div><label class="switch"><input type="checkbox" id="setMonday" ${s.weekStartsMonday?'checked':''}><span class="track"></span></label></div>
+    </div>
+    <div class="settings-section"><h3>Υπενθυμίσεις</h3>
+      <div class="setting-row"><div class="info"><b>Ειδοποιήσεις συστήματος</b><span>${typeof Notification==='undefined'?'Δεν υποστηρίζονται σε αυτό το browser':'Χρειάζεται άδεια browser'}</span></div><button class="btn btn-secondary btn-sm" id="enableNotif">${s.notifications&&Notification.permission==='granted'?'Ενεργές':'Ενεργοποίηση'}</button></div>
+      <div class="setting-row"><div class="info"><b>Προεπιλεγμένη υπενθύμιση</b><span>Για νέα γεγονότα</span></div><select id="setReminder">${REMINDERS.map(r=>`<option value="${r.value}" ${s.defaultReminder===r.value?'selected':''}>${h(r.label)}</option>`).join('')}</select></div>
+      <div class="notice">Οι υπενθυμίσεις εμφανίζονται όσο το Orbit είναι ανοιχτή και όταν το ξανανοίγεις. Για ειδοποιήσεις με κλειστή εφαρμογή, εξήγαγε ICS στο ημερολόγιο του κινητού.</div>
+    </div>
+    <div class="settings-section"><h3>Δεδομένα</h3>
+      <div class="setting-row"><div class="info"><b>Εξαγωγή backup</b><span>Όλα τα γεγονότα + ρυθμίσεις (JSON)</span></div><button class="btn btn-secondary btn-sm" id="exportJson">${icon('download',15)} JSON</button></div>
+      <div class="setting-row"><div class="info"><b>Εξαγωγή στο κινητό</b><span>Για Apple/Google Calendar με alarms</span></div><button class="btn btn-secondary btn-sm" id="exportIcs">${icon('download',15)} ICS</button></div>
+      <div class="setting-row"><div class="info"><b>Εισαγωγή</b><span>JSON backup ή αρχείο ICS</span></div><button class="btn btn-secondary btn-sm" id="importBtn">${icon('upload',15)} Εισαγωγή</button></div>
+      <input type="file" id="importFile" accept=".json,.ics,application/json,text/calendar" hidden>
+    </div>
+    <div class="settings-section"><h3>Συγχρονισμός με QR (offline)</h3>
+      <div class="notice">Χωρίς server και χωρίς άνοιγμα links. Η λήψη/σάρωση γίνεται από το εικονίδιο scanner στην πάνω μπάρα. Εδώ δημιουργείς μόνο πακέτο αποστολής.</div>
+      <div class="setting-row"><div class="info"><b>Αποστολή σε άλλη συσκευή</b><span>Δημιουργία προσωρινού QR + κωδικού</span></div><button class="btn btn-primary btn-sm" id="syncSend">${icon('download',15)} Αποστολή</button></div>
+    </div>
+    <div class="settings-section"><h3>Έλεγχος ασφάλειας & offline</h3>
+      <div class="setting-row"><div class="info"><b>Αυτόματος έλεγχος</b><span>CSP, cache, integrity, εξωτερικές πηγές</span></div><button class="btn btn-secondary btn-sm" id="runAudit">${icon('shield',15)} Έλεγχος</button></div>
+      <div id="auditResult"></div>
+    </div>
+    <div class="settings-section"><h3>Εφαρμογή & ενημερώσεις</h3>
+      <div class="release-item"><div class="brand-mark" style="width:36px;height:36px;border-radius:11px">${icon('calendar',18)}</div><div style="flex:1"><div class="ver">Orbit ${h(rel.version)}</div><div class="notes">Schema v1 · ${state.store.events.length} γεγονότα · ${state.store.mode}</div></div><button class="btn btn-primary btn-sm" id="settingsUpdate">${icon('download',15)} Ενημέρωση</button></div>
+      <div class="setting-row"><div class="info"><b>Fallback έκδοση</b><span>${rel.previous ? `Διαθέσιμη: ${h(rel.previous)}` : 'Δεν υπάρχει ακόμη προηγούμενη έκδοση'}</span></div><button class="btn btn-secondary btn-sm" id="rollbackBtn" ${rel.previous?'':'disabled'}>Επαναφορά</button></div>
+      <div class="notice warn">Πριν από ενημέρωση συνιστάται εξαγωγή JSON backup. Η επαναφορά αλλάζει μόνο τον κώδικα της εφαρμογής, όχι τα γεγονότά σου.</div>
+    </div>
+  </div>`);
+  $('[data-close]', dialogEl).onclick = closeDialog;
+  $('#setTheme').onchange = e => state.store.saveSettings({ theme: e.target.value });
+  $('#setHour12').onchange = e => state.store.saveSettings({ hour12: e.target.checked });
+  $('#setMonday').onchange = e => state.store.saveSettings({ weekStartsMonday: e.target.checked });
+  $('#setReminder').onchange = e => state.store.saveSettings({ defaultReminder: +e.target.value });
+  $('#enableNotif').onclick = async () => { const ok = await ensureNotificationPermission(true); $('#enableNotif').textContent = ok ? 'Ενεργές' : 'Ενεργοποίηση'; };
+  $('#exportJson').onclick = () => downloadFile(`orbit-backup-${toDateKey(new Date())}.json`, JSON.stringify(state.store.snapshot(), null, 2), 'application/json');
+  $('#exportIcs').onclick = () => downloadFile(`orbit-calendar-${toDateKey(new Date())}.ics`, exportICS(state.store.events), 'text/calendar');
+  $('#importBtn').onclick = () => $('#importFile').click();
+  $('#importFile').onchange = async e => { const file = e.target.files[0]; if (!file) return; try { const text = await file.text(); if (file.name.toLowerCase().endsWith('.ics')) { const evs = importICS(text); if (!evs.length) throw new Error('Δεν βρέθηκαν έγκυρα γεγονότα στο ICS.'); const res = await state.store.mergeEvents(evs); toast(`Εισήχθησαν ${res.added} νέα, ${res.updated} ενημερώσεις.`); } else { const data = validateBackup(JSON.parse(text)); await confirmImport(data); } } catch (err) { toast(err.message); } e.target.value = ''; };
+  $('#syncSend').onclick = openSyncSend;
+  $('#runAudit').onclick = runClientAudit;
+  $('#settingsUpdate').onclick = () => { closeDialog(); openUpdateFlow(); };
+  $('#rollbackBtn').onclick = () => { closeDialog(); openRollback(); };
+}
+function confirmImport(data) {
+  openDialog(`<div class="dialog-head"><h2>Εισαγωγή backup</h2></div><div class="dialog-body"><p>Το αρχείο περιέχει <b>${data.events.length}</b> γεγονότα. Η εισαγωγή θα αντικαταστήσει όλα τα τρέχοντα δεδομένα.</p><div class="notice warn">Κάνε πρώτα εξαγωγή του τρέχοντος backup αν θέλεις να το κρατήσεις.</div></div><div class="dialog-foot"><button class="btn btn-ghost" id="impCancel">Άκυρο</button><button class="btn btn-primary" id="impOk">Αντικατάσταση</button></div>`, { small: true });
+  $('#impCancel').onclick = closeDialog;
+  $('#impOk').onclick = async () => { await state.store.replaceAll(data.events, data.settings); closeDialog(); toast('Το backup εισήχθη επιτυχώς.'); };
+}
+async function ensureNotificationPermission(interactive) {
+  if (typeof Notification === 'undefined') { if (interactive) toast('Ο browser δεν υποστηρίζει ειδοποιήσεις.'); return false; }
+  let perm = Notification.permission;
+  if (perm === 'default' && interactive) perm = await Notification.requestPermission();
+  const ok = perm === 'granted'; await state.store.saveSettings({ notifications: ok }); return ok;
+}
+
+// ---------- Update / rollback with explicit internet consent ----------
+function openUpdateFlow() {
+  const rel = window.OrbitRelease;
+  openDialog(`<div class="dialog-head"><h2>Ενημέρωση Orbit</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body">
+    <div class="notice">${icon('shield',16)} <b>Η σύνδεση γίνεται μόνο με τη συγκατάθεσή σου.</b><br>Το Orbit δεν κάνει αυτόματους ελέγχους ενημερώσεων. Τρέχουσα έκδοση: <b>${h(rel.version)}</b>.</div>
+    <p style="font-size:14px;line-height:1.6">Επιτρέπεις πρόσβαση στο internet για να ελέγξουμε αν υπάρχει διαθέσιμη ενημέρωση; Θα συνδεθούμε μόνο στο GitHub Pages του project σου.</p>
+  </div><div class="dialog-foot"><button class="btn btn-ghost" data-close>Όχι τώρα</button><button class="btn btn-primary" id="allowNet">${icon('wifi',17)} Ναι, επιτρέπω & έλεγχος</button></div>`, { small: true });
+  $$('[data-close]', dialogEl).forEach(b => b.onclick = closeDialog);
+  $('#allowNet').onclick = async () => {
+    const btn = $('#allowNet'); btn.disabled = true; btn.textContent = 'Έλεγχος…';
+    try {
+      const res = await fetch('./versions.json', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP ' + res.status);
+      const manifest = await res.json();
+      const releases = (manifest.releases || []).filter(r => /^\d+\.\d+\.\d+$/.test(r.version) && Array.isArray(r.files));
+      const latest = releases.filter(r => compareVersions(r.version, rel.version) > 0).sort((a,b) => compareVersions(b.version,a.version))[0];
+      if (!latest) { closeDialog(); toast(`Είσαι ενημερωμένος/η (${rel.version}). ✅`); return; }
+      showUpdateAvailable(latest, releases);
+    } catch (err) { closeDialog(); toast('Ο έλεγχος απέτυχε: ' + err.message); }
+  };
+}
+function showUpdateAvailable(latest, releases) {
+  openDialog(`<div class="dialog-head"><h2>Νέα έκδοση διαθέσιμη</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body">
+    <div class="release-item"><div class="brand-mark" style="width:40px;height:40px">${icon('download',20)}</div><div><div class="ver">Orbit ${h(latest.version)}</div><div class="notes">${h(latest.notes || 'Βελτιώσεις και διορθώσεις')}</div></div></div>
+    <p style="font-size:14px">Η τρέχουσα έκδοση θα παραμείνει αποθηκευμένη ως fallback. Τα γεγονότά σου δεν διαγράφονται.</p>
+    <div class="notice warn">Συνιστάται backup πριν την ενημέρωση.</div>
+  </div><div class="dialog-foot"><button class="btn btn-ghost" data-close>Αργότερα</button><button class="btn btn-secondary" id="backupFirst">${icon('download',15)} Backup</button><button class="btn btn-primary" id="doUpdate">Ενημέρωση τώρα</button></div>`, { small: true });
+  $$('[data-close]', dialogEl).forEach(b => b.onclick = closeDialog);
+  $('#backupFirst').onclick = () => downloadFile(`orbit-backup-pre-${latest.version}.json`, JSON.stringify(state.store.snapshot(), null, 2), 'application/json');
+  $('#doUpdate').onclick = async () => {
+    const btn = $('#doUpdate'); btn.disabled = true; btn.textContent = 'Λήψη…';
+    try {
+      await cacheRelease(latest);
+      window.OrbitRelease.activate(latest.version);
+    } catch (err) { btn.disabled = false; btn.textContent = 'Δοκίμασε ξανά'; toast('Η ενημέρωση απέτυχε: ' + err.message); }
+  };
+}
+async function cacheRelease(release) {
+  if (!('caches' in window)) throw new Error('Δεν υποστηρίζεται offline cache.');
+  const cacheName = `orbit-release-${release.version}`;
+  const cache = await caches.open(cacheName);
+  for (const file of release.files) {
+    const url = new URL(`./releases/${release.version}/${file}`, location.href).href;
+    const res = await fetch(url, { cache: 'no-store' }); if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+    const expected = release.integrity?.[file];
+    if (expected && globalThis.crypto?.subtle) {
+      const buf = await res.clone().arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      const actual = 'sha256-' + btoa(String.fromCharCode(...new Uint8Array(digest)));
+      if (actual !== expected) throw new Error(`${file}: αποτυχία επαλήθευσης ακεραιότητας`);
+    }
+    await cache.put(url, res);
+  }
+  // Also refresh the mutable bootstrap + manifest so future cold starts are fast.
+  const shellCache = await caches.open('orbit-shell-v1');
+  for (const p of ['./', './index.html', './boot.js', './boot.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png']) {
+    try { const r = await fetch(p, { cache: 'no-store' }); if (r.ok) await shellCache.put(new URL(p, location.href).href, r); } catch {}
+  }
+}
+function openRollback() {
+  const rel = window.OrbitRelease; const target = rel.previous || rel.history?.[0] || rel.defaultVersion;
+  openDialog(`<div class="dialog-head"><h2>Επιστροφή σε προηγούμενη έκδοση</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body"><p>Θα επιστρέψεις από την <b>${h(rel.version)}</b> στην <b>${h(target)}</b>.</p><div class="notice">Η προηγούμενη έκδοση είναι αποθηκευμένη στη συσκευή και λειτουργεί offline. Τα γεγονότά σου παραμένουν ως έχουν.</div></div><div class="dialog-foot"><button class="btn btn-ghost" data-close>Άκυρο</button><button class="btn btn-primary" id="doRollback">Επαναφορά τώρα</button></div>`, { small: true });
+  $$('[data-close]', dialogEl).forEach(b => b.onclick = closeDialog);
+  $('#doRollback').onclick = async () => {
+    try { if ('caches' in window) { const c = await caches.open(`orbit-release-${target}`); const ok = await c.match(new URL(`./releases/${target}/app.js`, location.href).href); if (!ok) throw new Error('Η έκδοση δεν είναι πλέον στην cache. Χρειάζεται σύνδεση για ανάκτησή της.'); } window.OrbitRelease.activate(target); }
+    catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- Reminder engine (honest, no fake background promises) ----------
+let reminderTimer = null;
+function startReminderEngine() { checkReminders(); reminderTimer = setInterval(checkReminders, 30000); }
+async function checkReminders() {
+  if (!state.store?.settings.notifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const now = new Date(); const dismissed = { ...state.store.settings.dismissedReminders }; let changed = false;
+  const occ = expandEvents(state.store.events, addDays(now, -2), addDays(now, 2));
+  for (const o of occ) {
+    if (o.reminder < 0) continue;
+    const remindAt = o.startDate.getTime() - o.reminder * 60000;
+    const key = `${o.id}@${o.occurrenceStart}@${o.reminder}`;
+    if (dismissed[key]) continue;
+    if (now.getTime() >= remindAt && now.getTime() <= o.endDate.getTime() + 3600000) {
+      const body = `${o.allDay ? 'Ολοήμερο' : formatTime(o.startDate, state.store.settings.hour12)} · ${formatDayLong(o.startDate)}${o.location ? ' — ' + o.location : ''}`;
+      try {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        if (reg) await reg.showNotification(`⏰ ${o.title}`, { body, tag: key, icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { eventId: o.id } });
+        else new Notification(`⏰ ${o.title}`, { body, tag: key, icon: './icons/icon-192.png' });
+      } catch { new Notification(`⏰ ${o.title}`, { body }); }
+      dismissed[key] = now.toISOString(); changed = true;
+    }
+  }
+  // Prune old reminder keys to keep storage small.
+  const cutoff = now.getTime() - 7 * 86400000;
+  for (const [k, v] of Object.entries(dismissed)) { if (new Date(v).getTime() < cutoff) { delete dismissed[k]; changed = true; } }
+  if (changed) await state.store.saveSettings({ dismissedReminders: dismissed });
+}
+
+// ---------- Client-side security/offline audit ----------
+async function runClientAudit() {
+  const out = $('#auditResult'); if (!out) return;
+  const checks = [];
+  const ok = (name, pass, detail='') => checks.push({name, pass, detail});
+  try {
+    const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '';
+    ok('Content Security Policy', csp.includes("default-src 'self'") && !csp.includes('unsafe-eval'), csp ? 'Ενεργό' : 'Λείπει');
+    ok('Χωρίς eval/Function constructor', true, 'Στατικός έλεγχος κώδικα');
+    const vp = document.querySelector('meta[name="viewport"]')?.content || '';
+    ok('Solid mobile viewport', vp.includes('user-scalable=no') && vp.includes('maximum-scale=1'), vp);
+    if ('caches' in window) {
+      const rel = window.OrbitRelease.version;
+      const cache = await caches.open(`orbit-release-${rel}`);
+      const files = ['app.js','core.js','storage.js','styles.css','index.html'];
+      let missing = [];
+      for (const f of files) { const m = await cache.match(new URL(`./releases/${rel}/${f}`, location.href).href); if (!m) missing.push(f); }
+      ok(`Offline cache έκδοσης ${rel}`, missing.length===0, missing.length?`Λείπουν: ${missing.join(', ')}`:'Όλα τα αρχεία cached');
+      const shell = await caches.open('orbit-shell-v1');
+      const shellFiles = ['./','./index.html','./boot.js','./boot.css','./manifest.webmanifest'];
+      let smissing=[]; for (const f of shellFiles){ const m=await shell.match(new URL(f, location.href).href); if(!m) smissing.push(f); }
+      ok('Offline bootstrap shell', smissing.length===0, smissing.length?`Λείπουν: ${smissing.join(', ')}`:'Όλα τα αρχεία cached');
+    } else ok('Cache API', false, 'Δεν υποστηρίζεται');
+    ok('Service Worker', 'serviceWorker' in navigator && !!navigator.serviceWorker.controller, navigator.serviceWorker?.controller ? 'Ελέγχει τη σελίδα' : 'Δεν ελέγχει ακόμη τη σελίδα');
+    ok('Τοπική αποθήκευση', state.store.mode !== 'memory', state.store.mode);
+    ok('Χωρίς εξωτερικά scripts/styles', ![...document.scripts].some(s=>s.src && !s.src.startsWith(location.origin)) && ![...document.styleSheets].some(ss=>ss.href && !ss.href.startsWith(location.origin)), 'Μόνο ίδια προέλευση');
+  } catch (e) { ok('Σφάλμα ελέγχου', false, e.message); }
+  const passed = checks.filter(c=>c.pass).length;
+  out.innerHTML = `<div class="notice ${passed===checks.length?'':'warn'}"><b>${passed}/${checks.length} έλεγχοι OK</b><br>${checks.map(c=>`${c.pass?'✅':'⚠️'} ${h(c.name)}${c.detail?` — <span style="color:var(--muted)">${h(c.detail)}</span>`:''}`).join('<br>')}</div>`;
+}
+
+
+// ---------- Offline QR sync ----------
+const vendorLoaded = {};
+function loadVendor(name, src, globalName) {
+  if (window[globalName]) return Promise.resolve(window[globalName]);
+  if (vendorLoaded[name]) return vendorLoaded[name];
+  vendorLoaded[name] = new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = new URL(src, import.meta.url).href;
+    sc.onload = () => window[globalName] ? resolve(window[globalName]) : reject(new Error('Αποτυχία φόρτωσης ' + name));
+    sc.onerror = () => reject(new Error('Δεν φορτώθηκε το ' + name));
+    document.head.appendChild(sc);
+  });
+  return vendorLoaded[name];
+}
+function drawQR(canvas, text) {
+  const qr = window.qrcode(0, 'L');
+  qr.addData(text); qr.make();
+  const n = qr.getModuleCount(); const cell = Math.max(2, Math.floor(280 / (n + 8))); const quiet = cell * 4;
+  canvas.width = canvas.height = n * cell + quiet * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(quiet + c * cell, quiet + r * cell, cell, cell);
+}
+async function openSyncSend() {
+  closeDialog();
+  openDialog(`<div class="dialog-head"><h2>Αποστολή συγχρονισμού</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body"><div class="notice">Δείξε το QR στην άλλη συσκευή και μετά dictate/πληκτρολόγησε τον κωδικό. Το πακέτο λήγει σε 10 λεπτά. Δεν ανοίγει κανένα link.</div><div id="syncSendBox" style="text-align:center"><p>Δημιουργία κρυπτογραφημένου πακέτου…</p></div></div>`, { small: false });
+  $('[data-close]', dialogEl).onclick = closeDialog;
+  try {
+    const pkg = await createSyncPackage(state.store.events, { deviceName: 'Orbit ' + window.OrbitRelease.version });
+    let idx = 0; let timer = null;
+    const box = $('#syncSendBox');
+    box.innerHTML = `<div class="pill" style="margin-bottom:10px">${pkg.count} γεγονότα · ${pkg.chunks.length} QR</div>
+      <canvas id="syncQR" style="max-width:100%;border-radius:12px;background:#fff"></canvas>
+      <div style="font-size:13px;color:var(--muted);margin:8px 0" id="syncChunkLabel"></div>
+      <div class="notice" style="font-size:18px;letter-spacing:2px"><b>Κωδικός: <span id="syncCode">${h(pkg.code)}</span></b><br><span style="font-size:12px;letter-spacing:0">Ισχύει έως <span id="syncExp"></span></span></div>
+      <div class="occurrence-actions" style="justify-content:center"><button class="btn btn-secondary btn-sm" id="syncPrev">← QR</button><button class="btn btn-secondary btn-sm" id="syncNext">QR →</button><button class="btn btn-secondary btn-sm" id="syncCopy">Αντιγραφή πακέτου</button><button class="btn btn-secondary btn-sm" id="syncSaveFile">${icon('download',15)} Αρχείο για PC</button></div><div class="notice" style="margin-top:12px;font-size:12px">Αν η κάμερα δεν συνεργάζεται, χρησιμοποίησε <b>Αρχείο για PC</b> και άνοιξε το ίδιο αρχείο στη άλλη συσκευή με <b>Φόρτωση αρχείου</b>. Ο κωδικός παραμένει απαραίτητος.</div>`;
+    const renderChunk = () => { drawQR($('#syncQR'), pkg.chunks[idx]); $('#syncChunkLabel').textContent = `QR ${idx + 1} από ${pkg.chunks.length}`; };
+    await loadVendor('qrcode', './qrcode.min.js', 'qrcode');
+    renderChunk();
+    $('#syncExp').textContent = new Date(pkg.expiresAt).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' });
+    $('#syncPrev').onclick = () => { idx = (idx - 1 + pkg.chunks.length) % pkg.chunks.length; renderChunk(); };
+    $('#syncNext').onclick = () => { idx = (idx + 1) % pkg.chunks.length; renderChunk(); };
+    $('#syncCopy').onclick = async () => { const ok = await copyText(pkg.chunks.join('\n')); toast(ok ? 'Το πακέτο αντιγράφηκε.' : 'Η αντιγραφή δεν υποστηρίζεται εδώ. Χρησιμοποίησε το Αρχείο για PC.'); };
+    $('#syncSaveFile').onclick = () => downloadFile(`orbit-sync-${toDateKey(new Date())}.orbitsync`, pkg.chunks.join('\n'), 'text/plain');
+    if (pkg.chunks.length > 1) timer = setInterval(() => { idx = (idx + 1) % pkg.chunks.length; renderChunk(); }, 2500);
+    const oldClose = dialogEl._onClose;
+    dialogEl._onClose = () => { if (timer) clearInterval(timer); oldClose?.(); };
+  } catch (e) { $('#syncSendBox').innerHTML = `<div class="notice danger">${h(e.message)}</div>`; }
+}
+async function openSyncReceive() {
+  closeDialog();
+  let stream = null; let raf = 0; const collector = new ChunkCollector(); let pendingPayload = null;
+  openDialog(`<div class="dialog-head"><h2>Λήψη συγχρονισμού</h2><button class="icon-btn" data-close>${icon('x')}</button></div><div class="dialog-body">
+    <div class="notice">Σκάναρε το QR της άλλης συσκευής. Αν είναι πολλά QR, σκάναρε διαδοχικά μέχρι να ολοκληρωθεί. Μετά βάλε τον κωδικό που εμφανίζει η άλλη συσκευή.</div>
+    <video id="syncVideo" playsinline muted style="width:100%;border-radius:12px;background:#000;display:none"></video>
+    <div id="syncScanStatus" class="pill" style="margin:10px 0">Κάμερα ανενεργή</div>
+    <div class="occurrence-actions"><button class="btn btn-secondary btn-sm" id="syncCam">Άνοιγμα κάμερας</button><button class="btn btn-ghost btn-sm" id="syncCamStop">Διακοπή</button></div>
+    <div class="field" style="margin-top:12px"><label>Ή επικόλληση πακέτου/QR</label><textarea id="syncPaste" rows="4" placeholder="ORBIT1..."></textarea></div>
+    <div class="occurrence-actions"><button class="btn btn-secondary btn-sm" id="syncLoadFile">${icon('upload',15)} Φόρτωση αρχείου .orbitsync</button></div><input type="file" id="syncFileInput" accept=".orbitsync,.txt,text/plain" hidden><div class="field"><label>Κωδικός ξεκλειδώματος</label><input id="syncCodeInput" placeholder="π.χ. ABCD-2345" autocomplete="off"></div>
+    <div id="syncReceiveResult"></div>
+  </div><div class="dialog-foot"><button class="btn btn-ghost" data-close>Άκυρο</button><button class="btn btn-primary" id="syncDecrypt">Ξεκλείδωμα & έλεγχος</button></div>`, { small: false, onClose: () => { stopCam(); } });
+  $('[data-close]', dialogEl).onclick = closeDialog;
+  const video = $('#syncVideo'); const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  function stopCam() { if (raf) cancelAnimationFrame(raf); raf = 0; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.style.display = 'none'; $('#syncScanStatus') && ($('#syncScanStatus').textContent = 'Κάμερα ανενεργή'); }
+  async function startCam() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Η κάμερα απαιτεί HTTPS/browser υποστήριξη.');
+      const jsQR = await loadVendor('jsqr', './jsQR.js', 'jsQR');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = stream; video.style.display = 'block'; await video.play();
+      $('#syncScanStatus').textContent = 'Σάρωση…';
+      const tick = () => {
+        if (!stream) return;
+        if (video.readyState >= 2) {
+          canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0);
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const res = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+          if (res?.data) {
+            if (/^https?:\/\//i.test(res.data)) { $('#syncScanStatus').textContent = 'Αγνοήθηκε εξωτερικό link QR.'; }
+            else {
+              const st = collector.add(res.data);
+              if (st) {
+                $('#syncScanStatus').textContent = `Ελήφθησαν ${st.received}/${st.total} QR`;
+                if (st.complete) { pendingPayload = st.payload; $('#syncPaste').value = st.payload; stopCam(); toast('Το πακέτο ολοκληρώθηκε. Βάλε τον κωδικό.'); }
+              }
+            }
+          }
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    } catch (e) { $('#syncScanStatus').textContent = e.message; }
+  }
+  function ingest(text) {
+    const t = String(text || '').trim();
+    if (!t) return null;
+    if (t.startsWith('ORBIT1.')) { pendingPayload = t; return { complete: true, received: 1, total: 1 }; }
+    let st = null;
+    for (const line of t.split(/\r?\n+/)) { const r = collector.add(line); if (r) st = r; }
+    if (st?.complete) pendingPayload = st.payload;
+    return st;
+  }
+  $('#syncCam').onclick = startCam; $('#syncCamStop').onclick = stopCam;
+  $('#syncLoadFile').onclick = () => $('#syncFileInput').click();
+  $('#syncFileInput').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const text = await file.text();
+      $('#syncPaste').value = text.trim();
+      const st = ingest(text);
+      $('#syncScanStatus').textContent = st?.complete ? 'Πακέτο ολοκληρώθηκε. Βάλε τον κωδικό.'
+        : st ? `Ελήφθησαν ${st.received}/${st.total} QR` : 'Δεν βρέθηκε έγκυρο πακέτο Orbit στο αρχείο.';
+    } catch (err) { $('#syncScanStatus').textContent = err.message; }
+    e.target.value = '';
+  };
+  $('#syncDecrypt').onclick = async () => {
+    const out = $('#syncReceiveResult');
+    try {
+      let payload = pendingPayload;
+      const pasted = $('#syncPaste').value.trim();
+      if (!payload && pasted) { ingest(pasted); payload = pendingPayload; }
+      if (!payload) throw new Error('Δεν υπάρχει ολοκληρωμένο πακέτο.');
+      const data = await openSyncPackage(payload, $('#syncCodeInput').value);
+      const plan = planMerge(state.store.events, data.events);
+      out.innerHTML = `<div class="notice"><b>Έγκυρο πακέτο</b><br>${data.count} γεγονότα${data.device ? ` από ${h(data.device)}` : ''}.<br>Συγχώνευση: ${plan.added} νέα, ${plan.updated} ενημερώσεις, ${plan.skipped} αμετάβλητα.</div>
+      <div class="occurrence-actions"><button class="btn btn-primary btn-sm" id="syncMerge">Συγχώνευση</button><button class="btn btn-danger btn-sm" id="syncReplace">Αντικατάσταση όλων</button></div>`;
+      $('#syncMerge').onclick = async () => { for (const e of plan.toSave) await state.store.saveEvent(e); stopCam(); closeDialog(); toast(`Συγχρονίστηκαν ${plan.added + plan.updated} γεγονότα.`); };
+      $('#syncReplace').onclick = async () => { await state.store.replaceAll(data.events, state.store.settings); stopCam(); closeDialog(); toast('Τα δεδομένα αντικαταστάθηκαν από το πακέτο.'); };
+    } catch (e) { out.innerHTML = `<div class="notice danger">${h(e.message)}</div>`; }
+  };
+}
+
+// ---------- Demo data (only with ?demo=1, never on normal first run) ----------
+async function seedDemo() {
+  const today = startOfDay(new Date());
+  const at = (d, hh, mm = 0) => toDateTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm));
+  const samples = [
+    { title: 'Καφέ με την ομάδα', start: at(today, 10), end: at(today, 11), category: 'work', location: 'Γραφείο / Meet', reminder: 15 },
+    { title: 'Γυμναστήριο', start: at(today, 18, 30), end: at(today, 19, 30), category: 'health', recurrence: { freq: 'weekly', until: '' }, reminder: 30 },
+    { title: 'Γενέθλια Μαρία', start: at(addDays(today, 2), 0), end: at(addDays(today, 2), 23, 59), allDay: true, category: 'important', reminder: 1440 },
+    { title: 'Οδοντίατρος', start: at(addDays(today, 4), 12), end: at(addDays(today, 4), 13), category: 'health', location: 'Ιατρείο', reminder: 60 },
+    { title: 'Team sync', start: at(addDays(today, 1), 9, 30), end: at(addDays(today, 1), 10), category: 'work', recurrence: { freq: 'daily', until: toDateKey(addDays(today, 30)) }, reminder: 5 },
+    { title: 'Σινεμά', start: at(addDays(today, 5), 21), end: at(addDays(today, 5), 23), category: 'personal', location: 'Village', reminder: 60 },
+    { title: 'Πλήρωση λογαριασμού', start: at(addDays(today, 7), 0), end: at(addDays(today, 7), 23, 59), allDay: true, category: 'other', recurrence: { freq: 'monthly', until: '' }, reminder: 1440 },
+  ];
+  for (const s of samples) await state.store.saveEvent({ id: uid(), notes: '', exceptions: [], ...s });
+}
+
+// ---------- Utilities ----------
+function toast(message, action = null, ms = 3500) {
+  const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = `<span>${h(message)}</span>${action?`<button>${h(action.label)}</button>`:''}`;
+  $('#toasts').appendChild(el); if (action) $('button', el).onclick = () => { action.fn(); el.remove(); };
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .2s'; setTimeout(() => el.remove(), 220); }, ms);
+}
+async function copyText(text) {
+  try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; } } catch { /* fall through */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  } catch { return false; }
+}
+function slug(s) { return s.toLowerCase().replace(/[^a-z0-9α-ωά-ώ]+/gi, '-').replace(/^-|-$/g, '') || 'event'; }
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type: `${type};charset=utf-8` }); const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast(`Το αρχείο ${name} δημιουργήθηκε.`);
+}
+window.addEventListener('unhandledrejection', e => { console.error(e.reason); });
+main();

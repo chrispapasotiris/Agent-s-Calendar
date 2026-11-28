@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Run tests
-        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js
+        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js
       - name: Run security/offline audit
         run: node scripts/audit.mjs
   desktop:
@@ -109,10 +109,15 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Name the APK for release
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Orbit-Calendar-${VERSION}-android.apk"
+          ls -lh "Orbit-Calendar-${VERSION}-android.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: orbit-android-apk
-          path: native/android/android/app/build/outputs/apk/debug/app-debug.apk
+          path: native/android/Orbit-Calendar-*-android.apk
           if-no-files-found: error
   release:
     name: Attach to GitHub Release
