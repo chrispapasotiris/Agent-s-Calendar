@@ -1,6 +1,33 @@
 {
-  "latest": "1.0.5",
+  "latest": "1.0.6",
   "releases": [
+    {
+      "version": "1.0.6",
+      "date": "2026-11-28",
+      "notes": "Ελληνικά/Αγγλικά, εβδομαδιαίο πρόγραμμα με χρώματα, διορθώσεις προσβασιμότητας και σφαλμάτων",
+      "files": [
+        "app.js",
+        "core.js",
+        "i18n.js",
+        "index.html",
+        "jsQR.js",
+        "qrcode.min.js",
+        "storage.js",
+        "styles.css",
+        "sync.js"
+      ],
+      "integrity": {
+        "app.js": "sha256-sfa1aRg7vBYgD56uMhdpEHwZPf49K1SkEjUsUfAEepo=",
+        "core.js": "sha256-Hq2Sb9hVAK7WDHs7Lp+HnKMNc1u8wzDfRKDDj0zClcM=",
+        "i18n.js": "sha256-duYTUy08rWYgy45HrAARBjiV7Do6HkscNIzW4VutoY0=",
+        "index.html": "sha256-OE6ssNOhT89HeS19/JMiGEElGDpld3HEYoNZRq3auJQ=",
+        "jsQR.js": "sha256-G3HCY1BmtgIIG1gsUbH77sPmyENPgW5ZhlF1oltsG0o=",
+        "qrcode.min.js": "sha256-+QsD/j37C40GQimQD5D8CnOJku0QJNoDqjh87tAdEpo=",
+        "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
+        "styles.css": "sha256-YV3bcpHHdaY6p3lhIuryubQZmbe1O5BrPcn3AzikF88=",
+        "sync.js": "sha256-qE8JQUSgrp0P/jjnYzG4lzZLogjMaUpEtedHTJCfF3Y="
+      }
+    },
     {
       "version": "1.0.5",
       "date": "2026-11-28",

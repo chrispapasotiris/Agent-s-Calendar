@@ -50,6 +50,11 @@ check('Dark mode keeps category text readable', /--cat-tint: 30%/.test(await rea
 check('Sync has a camera-free file path', /id="syncSaveFile"/.test(await read(join(dir,'app.js'))) && /id="syncLoadFile"/.test(await read(join(dir,'app.js'))));
 check('Desktop camera permission is origin-scoped', /setPermissionRequestHandler/.test(await read('native/desktop/main.cjs')) && /isTrustedOrigin/.test(await read('native/desktop/main.cjs')));
 
+check('Bilingual UI with a language setting', /language: 'el'/.test(await read(join(dir,'core.js'))) && /id="setLang"/.test(await read(join(dir,'app.js'))) && manifest.releases.find(r=>r.version===latest).files.includes('i18n.js'));
+check('Weekly programme with colour highlights', /buildWeeklyEvents/.test(await read(join(dir,'core.js'))) && /id="wpApply"/.test(await read(join(dir,'app.js'))) && /id="colorPicker"/.test(await read(join(dir,'app.js'))));
+check('Month grid never reads past the sliced array', !/days\[41\]\)/.test((await read(join(dir,'app.js'))).split('function renderMonth')[1] || ''));
+check('User content is excluded from translation', /data-nt/.test(await read(join(dir,'app.js'))));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

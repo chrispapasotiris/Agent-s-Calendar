@@ -1,0 +1,367 @@
+/* Orbit i18n — Greek source strings, English overlay.
+ *
+ * Design: the app keeps Greek as its source language (so the security audit and
+ * the existing tests keep working), and this module translates rendered text
+ * nodes + UI attributes when the user picks English. User-authored content is
+ * never translated: mark it with data-nt.
+ */
+import { setLocale } from './core.js';
+
+export const LANGUAGES = Object.freeze([
+  { id: 'el', label: 'Ελληνικά', english: 'Greek' },
+  { id: 'en', label: 'English', english: 'English' },
+]);
+
+let current = 'el';
+export const getLanguage = () => current;
+
+const DICT = new Map(Object.entries({
+  // Shell / navigation
+  'Το ημερολόγιό σου': 'Your calendar',
+  'Νέο γεγονός': 'New event',
+  'Νέο': 'New',
+  'Κατηγορίες': 'Categories',
+  'Ερχόμενα': 'Upcoming',
+  'Ρυθμίσεις': 'Settings',
+  'Τα δεδομένα σου μένουν στη συσκευή. Όλα λειτουργούν offline.': 'Your data stays on this device. Everything works offline.',
+  'Μενού': 'Menu',
+  'Πλαϊνό μενού': 'Side menu',
+  'Προηγούμενο': 'Previous',
+  'Επόμενο': 'Next',
+  'Σήμερα': 'Today',
+  'Αύριο': 'Tomorrow',
+  'Χθες': 'Yesterday',
+  'Μήνας': 'Month',
+  'Εβδομάδα': 'Week',
+  'Ημέρα': 'Day',
+  'Ατζέντα': 'Agenda',
+  'Προβολές': 'Views',
+  'Αναζήτηση…': 'Search…',
+  'Αναζήτηση γεγονότων': 'Search events',
+  'Αναζήτηση': 'Search',
+  'Κύρια πλοήγηση': 'Main navigation',
+  'Εναλλαγή θέματος': 'Toggle theme',
+  'Θέμα: αυτόματο/φωτεινό/σκοτεινό': 'Theme: auto/light/dark',
+  'Σάρωση QR συγχρονισμού': 'Scan sync QR',
+  'Έλεγχος ενημερώσεων': 'Check for updates',
+  'Κλείσιμο': 'Close',
+  'Ολοήμερα': 'All-day',
+  'Ολοήμερο': 'All-day',
+  'Δεν υπάρχουν επόμενα γεγονότα στις επόμενες 30 ημέρες.': 'No upcoming events in the next 30 days.',
+  'Δεν υπάρχουν γεγονότα για τις επόμενες 60 ημέρες.': 'No events in the next 60 days.',
+  'Εβδομαδιαίο πρόγραμμα': 'Weekly programme',
+
+  // Categories / recurrence / reminders
+  'Προσωπικά': 'Personal',
+  'Εργασία': 'Work',
+  'Υγεία': 'Health',
+  'Σημαντικά': 'Important',
+  'Άλλα': 'Other',
+  'Χωρίς επανάληψη': 'No repeat',
+  'Κάθε ημέρα': 'Every day',
+  'Κάθε εβδομάδα': 'Every week',
+  'Κάθε μήνα': 'Every month',
+  'Κάθε χρόνο': 'Every year',
+  'Χωρίς υπενθύμιση': 'No reminder',
+  'Την ώρα του γεγονότος': 'At the event time',
+  '5 λεπτά πριν': '5 minutes before',
+  '15 λεπτά πριν': '15 minutes before',
+  '30 λεπτά πριν': '30 minutes before',
+  '1 ώρα πριν': '1 hour before',
+  '1 ημέρα πριν': '1 day before',
+
+  // Event editor / details
+  'Επεξεργασία γεγονότος': 'Edit event',
+  'Τίτλος': 'Title',
+  'π.χ. Οδοντίατρος, Team meeting…': 'e.g. Dentist, Team meeting…',
+  'Ολοήμερο γεγονός': 'All-day event',
+  'Ημερομηνία': 'Date',
+  'Έναρξη': 'Start',
+  'Λήξη': 'End',
+  'Κατηγορία': 'Category',
+  'Χρώμα επισήμανσης': 'Highlight colour',
+  'Χρώμα': 'Colour',
+  'Αυτόματο χρώμα κατηγορίας': 'Automatic category colour',
+  'Τοποθεσία': 'Location',
+  'Προαιρετικά': 'Optional',
+  'Επανάληψη': 'Repeat',
+  'Υπενθύμιση': 'Reminder',
+  'Λήξη επανάληψης (προαιρετικά)': 'Repeat until (optional)',
+  'Σημειώσεις': 'Notes',
+  'Λεπτομέρειες, σύνδεσμοι, υπενθυμίσεις…': 'Details, links, reminders…',
+  'Άκυρο': 'Cancel',
+  'Αποθήκευση': 'Save',
+  'Δημιουργία': 'Create',
+  'Λεπτομέρειες': 'Details',
+  'Επεξεργασία σειράς': 'Edit series',
+  'ICS / σύστημα': 'ICS / system',
+  'Διαγραφή': 'Delete',
+  'Διαγραφή γεγονότος': 'Delete event',
+  'Σίγουρα θέλεις να διαγράψεις το': 'Are you sure you want to delete',
+  'Επειδή είναι επαναλαμβανόμενο, διάλεξε αν θα διαγράψεις μόνο αυτή την εμφάνιση ή ολόκληρη τη σειρά.': 'Because it repeats, choose whether to delete only this occurrence or the whole series.',
+  'Μόνο αυτή η εμφάνιση': 'Only this occurrence',
+  'Ολόκληρη η σειρά': 'The whole series',
+  'Οι αλλαγές εφαρμόζονται σε ολόκληρη τη σειρά επανάληψης.': 'Changes apply to the entire recurring series.',
+  'Οι αλλαγές αποθηκεύτηκαν.': 'Changes saved.',
+  'Το γεγονός δημιουργήθηκε! ✨': 'Event created! ✨',
+  'Το γεγονός διαγράφηκε.': 'Event deleted.',
+  'Η εμφάνιση διαγράφηκε.': 'Occurrence deleted.',
+  'Αναίρεση': 'Undo',
+
+  // Settings
+  'Εμφάνιση': 'Appearance',
+  'Θέμα': 'Theme',
+  'Φωτεινό, σκοτεινό ή αυτόματο': 'Light, dark or automatic',
+  'Αυτόματο': 'Automatic',
+  'Φωτεινό': 'Light',
+  'Σκοτεινό': 'Dark',
+  'Γλώσσα': 'Language',
+  'Ελληνικά ή Αγγλικά': 'Greek or English',
+  'Ώρα 12ώρου': '12-hour clock',
+  'π.μ. / μ.μ.': 'am / pm',
+  'Η εβδομάδα ξεκινά Δευτέρα': 'Week starts on Monday',
+  'Αλλιώς ξεκινά Κυριακή': 'Otherwise it starts on Sunday',
+  'Υπενθυμίσεις': 'Reminders',
+  'Ειδοποιήσεις συστήματος': 'System notifications',
+  'Δεν υποστηρίζονται σε αυτό το browser': 'Not supported in this browser',
+  'Χρειάζεται άδεια browser': 'Requires browser permission',
+  'Ενεργές': 'Enabled',
+  'Ενεργοποίηση': 'Enable',
+  'Προεπιλεγμένη υπενθύμιση': 'Default reminder',
+  'Για νέα γεγονότα': 'For new events',
+  'Οι υπενθυμίσεις εμφανίζονται όσο το Orbit είναι ανοιχτή και όταν το ξανανοίγεις. Για ειδοποιήσεις με κλειστή εφαρμογή, εξήγαγε ICS στο ημερολόγιο του κινητού.': 'Reminders appear while Orbit is open and when you reopen it. For alerts while the app is closed, export ICS to your phone calendar.',
+  'Δεδομένα': 'Data',
+  'Εξαγωγή backup': 'Export backup',
+  'Όλα τα γεγονότα + ρυθμίσεις (JSON)': 'All events + settings (JSON)',
+  'Εξαγωγή στο κινητό': 'Export to phone',
+  'Για Apple/Google Calendar με alarms': 'For Apple/Google Calendar with alarms',
+  'Εισαγωγή': 'Import',
+  'JSON backup ή αρχείο ICS': 'JSON backup or ICS file',
+  'Συγχρονισμός με QR (offline)': 'QR sync (offline)',
+  'Χωρίς server και χωρίς άνοιγμα links. Η λήψη/σάρωση γίνεται από το εικονίδιο scanner στην πάνω μπάρα. Εδώ δημιουργείς μόνο πακέτο αποστολής.': 'No server and no links are opened. Receiving/scanning happens from the scanner icon in the top bar. Here you only create a send package.',
+  'Αποστολή σε άλλη συσκευή': 'Send to another device',
+  'Δημιουργία προσωρινού QR + κωδικού': 'Create a temporary QR + code',
+  'Αποστολή': 'Send',
+  'Έλεγχος ασφάλειας & offline': 'Security & offline check',
+  'Αυτόματος έλεγχος': 'Automatic check',
+  'CSP, cache, integrity, εξωτερικές πηγές': 'CSP, cache, integrity, external sources',
+  'Έλεγχος': 'Check',
+  'Εφαρμογή & ενημερώσεις': 'App & updates',
+  'Ενημέρωση': 'Update',
+  'Fallback έκδοση': 'Fallback version',
+  'Δεν υπάρχει ακόμη προηγούμενη έκδοση': 'No previous version yet',
+  'Επαναφορά': 'Roll back',
+  'Πριν από ενημέρωση συνιστάται εξαγωγή JSON backup. Η επαναφορά αλλάζει μόνο τον κώδικα της εφαρμογής, όχι τα γεγονότά σου.': 'Exporting a JSON backup before updating is recommended. Rollback only changes the app code, not your events.',
+  'Εισαγωγή backup': 'Import backup',
+  'Το αρχείο περιέχει': 'The file contains',
+  'γεγονότα. Η εισαγωγή θα αντικαταστήσει όλα τα τρέχοντα δεδομένα.': 'events. Importing will replace all current data.',
+  'Κάνε πρώτα εξαγωγή του τρέχοντος backup αν θέλεις να το κρατήσεις.': 'Export your current backup first if you want to keep it.',
+  'Αντικατάσταση': 'Replace',
+  'Το backup εισήχθη επιτυχώς.': 'Backup imported successfully.',
+
+  // Updates
+  'Ενημέρωση Orbit': 'Update Orbit',
+  'Η σύνδεση γίνεται μόνο με τη συγκατάθεσή σου.': 'We only connect with your consent.',
+  'Το Orbit δεν κάνει αυτόματους ελέγχους ενημερώσεων. Τρέχουσα έκδοση:': 'Orbit never checks for updates automatically. Current version:',
+  'Επιτρέπεις πρόσβαση στο internet για να ελέγξουμε αν υπάρχει διαθέσιμη ενημέρωση; Θα συνδεθούμε μόνο στο GitHub Pages του project σου.': 'Allow internet access to check whether an update is available? We will only connect to your project’s GitHub Pages.',
+  'Όχι τώρα': 'Not now',
+  'Ναι, επιτρέπω & έλεγχος': 'Yes, allow & check',
+  'Έλεγχος…': 'Checking…',
+  'Λήψη…': 'Downloading…',
+  'Νέα έκδοση διαθέσιμη': 'New version available',
+  'Βελτιώσεις και διορθώσεις': 'Improvements and fixes',
+  'Συνιστάται backup πριν την ενημέρωση.': 'A backup before updating is recommended.',
+  'Αργότερα': 'Later',
+  'Ενημέρωση τώρα': 'Update now',
+  'Η τρέχουσα έκδοση θα παραμείνει αποθηκευμένη ως fallback. Τα γεγονότά σου δεν διαγράφονται.': 'The current version stays stored as a fallback. Your events are not deleted.',
+  'Επιστροφή σε προηγούμενη έκδοση': 'Return to a previous version',
+  'Θα επιστρέψεις από την': 'You will go back from',
+  'στην': 'to',
+  'Η προηγούμενη έκδοση είναι αποθηκευμένη στη συσκευή και λειτουργεί offline. Τα γεγονότά σου παραμένουν ως έχουν.': 'The previous version is stored on the device and works offline. Your events stay exactly as they are.',
+  'Επαναφορά τώρα': 'Roll back now',
+
+  // Sync
+  'Αποστολή συγχρονισμού': 'Send sync package',
+  'Δείξε το QR στην άλλη συσκευή και μετά dictate/πληκτρολόγησε τον κωδικό. Το πακέτο λήγει σε 10 λεπτά. Δεν ανοίγει κανένα link.': 'Show the QR to the other device, then read out/type the code. The package expires in 10 minutes. No link is ever opened.',
+  'Δημιουργία κρυπτογραφημένου πακέτου…': 'Creating encrypted package…',
+  'Κωδικός:': 'Code:',
+  'Ισχύει έως': 'Valid until',
+  'Αντιγραφή πακέτου': 'Copy package',
+  'Αρχείο για PC': 'File for PC',
+  'Το πακέτο αντιγράφηκε.': 'Package copied.',
+  'Η αντιγραφή δεν υποστηρίζεται εδώ. Χρησιμοποίησε το Αρχείο για PC.': 'Copying is not supported here. Use File for PC instead.',
+  'Αν η κάμερα δεν συνεργάζεται, χρησιμοποίησε': 'If the camera does not cooperate, use',
+  'και άνοιξε το ίδιο αρχείο στη άλλη συσκευή με': 'and open the same file on the other device with',
+  'Φόρτωση αρχείου': 'Load file',
+  '. Ο κωδικός παραμένει απαραίτητος.': '. The code is still required.',
+  'Λήψη συγχρονισμού': 'Receive sync package',
+  'Σκάναρε το QR της άλλης συσκευής. Αν είναι πολλά QR, σκάναρε διαδοχικά μέχρι να ολοκληρωθεί. Μετά βάλε τον κωδικό που εμφανίζει η άλλη συσκευή.': 'Scan the other device’s QR. If there are several, scan them one after another until complete. Then enter the code shown on the other device.',
+  'Κάμερα ανενεργή': 'Camera off',
+  'Άνοιγμα κάμερας': 'Open camera',
+  'Διακοπή': 'Stop',
+  'Σάρωση…': 'Scanning…',
+  'Αγνοήθηκε εξωτερικό link QR.': 'Ignored an external QR link.',
+  'Ή επικόλληση πακέτου/QR': 'Or paste a package/QR',
+  'Φόρτωση αρχείου .orbitsync': 'Load .orbitsync file',
+  'Κωδικός ξεκλειδώματος': 'Unlock code',
+  'π.χ. ABCD-2345': 'e.g. ABCD-2345',
+  'Ξεκλείδωμα & έλεγχος': 'Unlock & verify',
+  'Έγκυρο πακέτο': 'Valid package',
+  'Συγχώνευση': 'Merge',
+  'Αντικατάσταση όλων': 'Replace everything',
+  'Πακέτο ολοκληρώθηκε. Βάλε τον κωδικό.': 'Package complete. Enter the code.',
+  'Το πακέτο ολοκληρώθηκε. Βάλε τον κωδικό.': 'Package complete. Enter the code.',
+  'Δεν βρέθηκε έγκυρο πακέτο Orbit στο αρχείο.': 'No valid Orbit package found in the file.',
+  'Τα δεδομένα αντικαταστάθηκαν από το πακέτο.': 'Data replaced from the package.',
+
+  // Weekly programme
+  'Το πρόγραμμά σου': 'Your programme',
+  'Φτιάξε το εβδομαδιαίο πρόγραμμά σου μία φορά και εφάρμοσέ το για όσες εβδομάδες θέλεις. Κάθε μάθημα/μπλοκ μπορεί να έχει δικό του χρώμα.': 'Build your weekly timetable once and apply it for as many weeks as you like. Each lesson/block can have its own colour.',
+  'Δεν έχεις προσθέσει μπλοκ ακόμα.': 'You have not added any blocks yet.',
+  'Προσθήκη μπλοκ': 'Add block',
+  'Επεξεργασία μπλοκ': 'Edit block',
+  'Μάθημα / δραστηριότητα': 'Lesson / activity',
+  'π.χ. Μαθηματικά, Γυμναστήριο': 'e.g. Maths, Gym',
+  'Ημέρα εβδομάδας': 'Day of week',
+  'Δευτέρα': 'Monday', 'Τρίτη': 'Tuesday', 'Τετάρτη': 'Wednesday',
+  'Πέμπτη': 'Thursday', 'Παρασκευή': 'Friday', 'Σάββατο': 'Saturday', 'Κυριακή': 'Sunday',
+  'Εβδομάδες εφαρμογής': 'Weeks to apply',
+  'Εφαρμογή στο ημερολόγιο': 'Apply to calendar',
+  'Καθαρισμός προγράμματος': 'Clear programme',
+  'Καθαρό πρόγραμμα': 'Empty programme',
+  'Το πρόγραμμα καθαρίστηκε.': 'Programme cleared.',
+  'Αποθηκεύτηκε στο πρόγραμμα.': 'Saved to the programme.',
+  'Διαγραφή μπλοκ': 'Delete block',
+  'Προεπισκόπηση': 'Preview',
+  'μπλοκ': 'blocks',
+
+  // Misc / install / audit
+  'Βάλε το Orbit στο κινητό σου': 'Add Orbit to your phone',
+  'Εγκατάσταση σαν κανονική εφαρμογή, με offline πρόσβαση.': 'Install like a normal app, with offline access.',
+  'Εγκατάσταση': 'Install',
+  'Το Orbit εγκαταστάθηκε! 🎉': 'Orbit installed! 🎉',
+  'Είσαι ξανά online.': 'You are back online.',
+  'Offline mode — το Orbit συνεχίζει κανονικά.': 'Offline mode — Orbit keeps working normally.',
+  'Καλώς ήρθες στο Orbit! Πάτα + για το πρώτο σου γεγονός.': 'Welcome to Orbit! Press + for your first event.',
+  'Σφάλμα εκκίνησης εφαρμογής.': 'Application startup error.',
+  'Χωρίς eval/Function constructor': 'No eval/Function constructor',
+  'Στατικός έλεγχος κώδικα': 'Static code check',
+  'Ενεργό': 'Active',
+  'Λείπει': 'Missing',
+  'Όλα τα αρχεία cached': 'All files cached',
+  'Τοπική αποθήκευση': 'Local storage',
+  'Χωρίς εξωτερικά scripts/styles': 'No external scripts/styles',
+  'Μόνο ίδια προέλευση': 'Same origin only',
+  'Δεν υποστηρίζεται': 'Not supported',
+  'Σφάλμα ελέγχου': 'Check error',
+  'Ελέγχει τη σελίδα': 'Controls the page',
+  'Δεν ελέγχει ακόμη τη σελίδα': 'Does not control the page yet',
+  'γεγονότα': 'events',
+  'έλεγχοι OK': 'checks OK',
+  'ακόμα': 'more',
+  'Ναι': 'Yes',
+  'Όχι': 'No',
+}));
+
+// Dynamic strings: [pattern, builder]. Keep these tight so user text is not rewritten.
+const PATTERNS = [
+  [/^Θέμα: (Αυτόματο|Φωτεινό|Σκοτεινό)$/, m => `Theme: ${{ 'Αυτόματο': 'Automatic', 'Φωτεινό': 'Light', 'Σκοτεινό': 'Dark' }[m[1]]}`],
+  [/^Είσαι ενημερωμένος\/η \((.+)\)\. ✅$/, m => `You are up to date (${m[1]}). ✅`],
+  [/^Διαθέσιμη: (.+)$/, m => `Available: ${m[1]}`],
+  [/^Offline cache έκδοσης (.+)$/, m => `Offline cache for version ${m[1]}`],
+  [/^QR (\d+) από (\d+)$/, m => `QR ${m[1]} of ${m[2]}`],
+  [/^Ελήφθησαν (\d+)\/(\d+) QR$/, m => `Received ${m[1]}/${m[2]} QR`],
+  [/^(\d+) γεγονότα · (\d+) QR$/, m => `${m[1]} events · ${m[2]} QR`],
+  [/^Συγχώνευση: (\d+) νέα, (\d+) ενημερώσεις, (\d+) αμετάβλητα\.$/, m => `Merge: ${m[1]} new, ${m[2]} updated, ${m[3]} unchanged.`],
+  [/^Συγχρονίστηκαν (\d+) γεγονότα\.$/, m => `Synced ${m[1]} events.`],
+  [/^Εισήχθησαν (\d+) νέα, (\d+) ενημερώσεις\.$/, m => `Imported ${m[1]} new, ${m[2]} updated.`],
+  [/^Το αρχείο (.+) δημιουργήθηκε\.$/, m => `File ${m[1]} created.`],
+  [/^Λείπουν: (.+)$/, m => `Missing: ${m[1]}`],
+  [/^Schema v1 · (\d+) γεγονότα · (.+)$/, m => `Schema v1 · ${m[1]} events · ${m[2]}`],
+  [/^(\d+)\/(\d+) έλεγχοι OK$/, m => `${m[1]}/${m[2]} checks OK`],
+  [/^\+(\d+) ακόμα$/, m => `+${m[1]} more`],
+  [/^έως (.+)$/, m => `until ${m[1]}`],
+  [/^από (.+)$/, m => `from ${m[1]}`],
+  [/^Ο έλεγχος απέτυχε: (.+)$/, m => `Check failed: ${m[1]}`],
+  [/^(\d+) μπλοκ$/, m => `${m[1]} blocks`],
+  [/^Εφαρμόστηκαν (\d+) μαθήματα για (\d+) εβδομάδες\.$/, m => `Applied ${m[1]} lessons for ${m[2]} weeks.`],
+];
+
+/** Translate a single UI string. Returns the input unchanged for Greek. */
+export function t(text) {
+  if (current !== 'en' || typeof text !== 'string') return text;
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+  let out = DICT.get(trimmed);
+  if (out === undefined) {
+    for (const [re, fn] of PATTERNS) { const m = re.exec(trimmed); if (m) { out = fn(m); break; } }
+  }
+  if (out === undefined) return text;
+  return text.replace(trimmed, out);
+}
+
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE']);
+const ATTRS = ['placeholder', 'title', 'aria-label'];
+
+function translateElement(el) {
+  if (el.nodeType === 1) {
+    if (SKIP_TAGS.has(el.tagName) || el.hasAttribute('data-nt')) return;
+    for (const a of ATTRS) {
+      if (!el.hasAttribute(a)) continue;
+      const v = el.getAttribute(a); const tv = t(v);
+      if (tv !== v) el.setAttribute(a, tv);
+    }
+  }
+}
+
+/** Translate a subtree in place. Safe to call repeatedly. */
+export function applyI18n(root = document.body) {
+  if (current !== 'en' || !root) return;
+  translateElement(root);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode(node) {
+      if (node.nodeType === 1) {
+        return (SKIP_TAGS.has(node.tagName) || node.hasAttribute('data-nt'))
+          ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+      const p = node.parentElement;
+      if (!p || SKIP_TAGS.has(p.tagName) || p.closest('[data-nt]')) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const texts = [];
+  let n;
+  while ((n = walker.nextNode())) {
+    if (n.nodeType === 3) texts.push(n); else translateElement(n);
+  }
+  for (const node of texts) {
+    const v = node.nodeValue; const tv = t(v);
+    if (tv !== v) node.nodeValue = tv;
+  }
+}
+
+let observer = null;
+/** Keep newly rendered UI translated (dialogs, toasts, re-renders). */
+export function startI18n() {
+  if (observer) return;
+  observer = new MutationObserver(records => {
+    if (current !== 'en') return;
+    for (const r of records) {
+      if (r.type === 'childList') for (const node of r.addedNodes) applyI18n(node.nodeType === 3 ? node.parentElement : node);
+      else if (r.type === 'characterData') {
+        const p = r.target.parentElement;
+        if (p && !p.closest('[data-nt]')) { const v = r.target.nodeValue; const tv = t(v); if (tv !== v) r.target.nodeValue = tv; }
+      }
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+/** Switch language. Returns the active language id. */
+export function setLanguage(lang) {
+  current = lang === 'en' ? 'en' : 'el';
+  setLocale(current);
+  document.documentElement.lang = current;
+  if (current === 'en') { startI18n(); applyI18n(document.body); }
+  return current;
+}

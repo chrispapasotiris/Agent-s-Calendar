@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Run tests
-        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js
+        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js
       - name: Run security/offline audit
         run: node scripts/audit.mjs
   desktop:

@@ -34,8 +34,8 @@ Actions → Build native apps → Run workflow
 ### Με tag / Release
 
 ```bash
-git tag native-1.0.5
-git push origin native-1.0.5
+git tag native-1.0.6
+git push origin native-1.0.6
 ```
 
 Τα αρχεία θα ανέβουν και στο GitHub Release. Αν έχεις ήδη φτιάξει tag πάνω σε αποτυχημένο commit, κάνε πρώτα το fix push στο `main`, τρέξε χειροκίνητα το workflow για επιβεβαίωση, και μετά ξαναφτιάξε το tag στο σωστό commit.
