@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+/** Apply Orbit branding + version to the generated Capacitor Android project.
+ *  Capacitor's template ships its own default launcher icon and versionName "1.0",
+ *  which is why the installed app looked like a generic Capacitor app.
+ *  Run after `npx cap add android`:  node brand-android.mjs
+ */
+import { readFile, writeFile, readdir, copyFile, mkdir, rm, access } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const resDir = join(here, 'android', 'app', 'src', 'main', 'res');
+const srcDir = join(here, 'resources');
+const pkg = JSON.parse(await readFile(join(here, 'package.json'), 'utf8'));
+
+try { await access(resDir); } catch {
+  console.error('Android platform not found. Run "npx cap add android" first.');
+  process.exit(1);
+}
+
+// 1. Launcher icons for every density.
+const densities = (await readdir(srcDir)).filter(d => d.startsWith('mipmap-'));
+for (const d of densities) {
+  const from = join(srcDir, d);
+  const to = join(resDir, d);
+  await mkdir(to, { recursive: true });
+  for (const f of await readdir(from)) await copyFile(join(from, f), join(to, f));
+}
+console.log(`✔ Orbit launcher icons applied (${densities.length} densities)`);
+
+// 2. Drop the template adaptive-icon XML, otherwise Android keeps showing
+//    the Capacitor foreground drawable on top of our PNG.
+for (const entry of await readdir(resDir)) {
+  if (!entry.startsWith('mipmap-anydpi')) continue;
+  for (const f of await readdir(join(resDir, entry))) {
+    if (f.startsWith('ic_launcher') && f.endsWith('.xml')) {
+      await rm(join(resDir, entry, f));
+      console.log(`  removed template adaptive icon ${entry}/${f}`);
+    }
+  }
+}
+
+// 3. Real version instead of the template's 1.0.
+const gradlePath = join(here, 'android', 'app', 'build.gradle');
+let gradle = await readFile(gradlePath, 'utf8');
+const parts = String(pkg.version).split('.').map(n => parseInt(n, 10) || 0);
+const versionCode = (parts[0] || 0) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0);
+gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${pkg.version}"`);
+gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+await writeFile(gradlePath, gradle);
+console.log(`✔ versionName ${pkg.version} / versionCode ${versionCode}`);

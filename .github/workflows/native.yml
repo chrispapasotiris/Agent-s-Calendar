@@ -104,6 +104,8 @@ jobs:
         run: npx cap sync android
       - name: Ensure Android permissions for updates + QR camera
         run: node patch-manifest.mjs
+      - name: Apply Orbit icon + version to Android
+        run: node brand-android.mjs
       - name: Build debug APK
         run: |
           cd android

@@ -73,6 +73,7 @@ sudo apt -f install
 - Για διανομή σε φίλους, προτίμησε GitHub Releases. Αν χρειαστεί μελλοντικά signed Android release, θα είναι πάλι για απευθείας διάθεση, όχι για store.
 - Το `native/desktop/config.json` μπορεί προαιρετικά να δείχνει στο GitHub Pages URL. Αν είναι κενό, χρησιμοποιεί μόνο τα bundled αρχεία.
 - Το desktop Electron δίνει πλέον άδεια κάμερας **μόνο** στο origin της εφαρμογής, ώστε να δουλεύει η σάρωση QR στον υπολογιστή.
+- Το Android build παίρνει το **εικονίδιο του Orbit** σε όλες τις πυκνότητες και το πραγματικό `versionName`, αντί για το default εικονίδιο/έκδοση `1.0` του Capacitor template.
 - Το Android manifest παίρνει αυτόματα `INTERNET` για το consent-gated update check και `CAMERA` για το QR scanner, με το camera feature ως `required="false"` ώστε να μην αποκλείονται συσκευές χωρίς κάμερα.
 
 ## Τι διορθώθηκε στο native CI
@@ -101,6 +102,7 @@ npm run sync
 npx cap add android
 npx cap sync android
 node patch-manifest.mjs
+node brand-android.mjs
 cd android
 ./gradlew assembleDebug
 ```

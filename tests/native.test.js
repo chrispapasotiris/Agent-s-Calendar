@@ -69,3 +69,25 @@ test('native sync copies the release selector, service worker and integrity mani
     assert.ok(js.includes(`'${f}'`), `sync-web.mjs should include ${f}`);
   }
 });
+
+test('Android build applies Orbit branding instead of the Capacitor default', async () => {
+  const yml = await read('.github/workflows/native.yml');
+  assert.match(yml, /node brand-android\.mjs/);
+  const js = await read('native/android/brand-android.mjs');
+  assert.match(js, /ic_launcher\.png|densities/);
+  assert.match(js, /mipmap-anydpi/);
+  assert.match(js, /versionName/);
+  assert.match(js, /versionCode/);
+});
+
+test('generated Android launcher icons exist for every density', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const base = new URL('../native/android/resources/', import.meta.url);
+  const dirs = (await readdir(base)).filter(d => d.startsWith('mipmap-')).sort();
+  assert.deepEqual(dirs, ['mipmap-hdpi', 'mipmap-mdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi']);
+  for (const d of dirs) {
+    const files = await readdir(new URL(d + '/', base));
+    assert.ok(files.includes('ic_launcher.png'), d);
+    assert.ok(files.includes('ic_launcher_round.png'), d);
+  }
+});
