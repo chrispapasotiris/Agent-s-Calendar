@@ -2,3 +2,11 @@ node_modules/
 .DS_Store
 *.log
 .env
+
+# Native build outputs / generated platforms
+node_modules/
+native/desktop/www/
+native/desktop/dist/
+native/android/www/
+native/android/android/
+native/android/.gradle/

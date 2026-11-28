@@ -1,0 +1,32 @@
+appId: app.orbit.calendar
+productName: Orbit Calendar
+artifactName: Orbit-Calendar-${version}-${os}-${arch}.${ext}
+directories:
+  output: dist
+  buildResources: build
+files:
+  - main.cjs
+  - config.json
+  - www/**
+  - build/icon.png
+  - package.json
+icon: build/icon.png
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Office
+  synopsis: Offline-first calendar
+  desktop:
+    StartupWMClass: Orbit Calendar

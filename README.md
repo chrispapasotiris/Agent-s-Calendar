@@ -127,6 +127,10 @@ git push
 
 Δεν ανοίγονται links, δεν χρησιμοποιείται cloud, και το πακέτο λήγει σε 10 λεπτά.
 
+## Native apps
+
+Δες [NATIVE.md](NATIVE.md). Το GitHub Actions μπορεί να χτίσει Windows `.exe`, Linux `.AppImage`/`.deb` και Android `.apk` από το ίδιο PWA.
+
 ## Ασφάλεια & offline επαλήθευση
 
 Δες [SECURITY.md](SECURITY.md). Τρέξε `npm test` και `npm run audit`. Μέσα στην εφαρμογή: **Ρυθμίσεις → Έλεγχος ασφάλειας & offline**.

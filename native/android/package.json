@@ -1,0 +1,19 @@
+{
+  "name": "orbit-calendar-android",
+  "version": "1.0.3",
+  "private": true,
+  "description": "Orbit Calendar Android wrapper (Capacitor)",
+  "scripts": {
+    "sync": "node ../sync-web.mjs",
+    "add:android": "cap add android",
+    "sync:android": "cap sync android",
+    "build:debug": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

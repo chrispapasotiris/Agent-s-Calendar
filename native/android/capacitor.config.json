@@ -1,0 +1,12 @@
+{
+  "appId": "app.orbit.calendar",
+  "appName": "Orbit Calendar",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
