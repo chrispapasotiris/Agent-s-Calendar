@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { normalizeSettings, normalizeCustomSound, SOUND_IDS, SOUND_LABELS } from '../releases/1.0.7/core.js';
+import { normalizeSettings, normalizeCustomSound, SOUND_IDS, SOUND_LABELS } from '../releases/1.0.8/core.js';
 
 const read = p => readFile(new URL('../' + p, import.meta.url), 'utf8');
 const manifest = JSON.parse(await read('versions.json'));

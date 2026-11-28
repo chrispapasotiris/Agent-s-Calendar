@@ -6,6 +6,7 @@ directories:
   buildResources: build
 files:
   - main.cjs
+  - preload.cjs
   - config.json
   - www/**
   - build/icon.png

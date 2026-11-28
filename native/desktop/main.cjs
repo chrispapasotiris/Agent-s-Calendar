@@ -1,13 +1,82 @@
-const { app, BrowserWindow, shell, Menu, session } = require('electron');
+const { app, BrowserWindow, shell, Menu, session, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const https = require('node:https');
 
 let win;
 const configPath = path.join(__dirname, 'config.json');
 let config = {};
 try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch {}
+try { Object.assign(config, JSON.parse(fs.readFileSync(path.join(__dirname, 'www', 'orbit-config.json'), 'utf8'))); } catch {}
 const localIndex = path.join(__dirname, 'www', 'index.html');
 const remoteUrl = (process.env.ORBIT_PAGES_URL || config.pagesUrl || '').trim();
+
+function isReleaseAssetUrl(url) {
+  try {
+    const u = new URL(url);
+    const repo = String(config.repo || '');
+    return u.protocol === 'https:' && u.hostname === 'github.com' && !!repo &&
+      u.pathname.startsWith(`/${repo}/releases/download/native-`);
+  } catch { return false; }
+}
+function safeFilename(name) {
+  const base = path.basename(String(name || ''));
+  return /^Orbit-Calendar-[0-9.]+-(win-x64\.exe|linux-x86_64\.(AppImage|deb))$/.test(base) ? base : null;
+}
+function downloadToFile(url, dest, onProgress, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirects > 5) return reject(new Error('Too many redirects'));
+    https.get(url, { headers: { 'User-Agent': 'Orbit-Calendar-Updater' } }, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        const next = new URL(res.headers.location, url).href;
+        if (!isReleaseAssetUrl(next) && !/^https:\/\/objects\.githubusercontent\.com\//.test(next) && !/^https:\/\/release-assets\.githubusercontent\.com\//.test(next)) {
+          return reject(new Error('Redirected outside GitHub Release assets'));
+        }
+        return downloadToFile(next, dest, onProgress, redirects + 1).then(resolve, reject);
+      }
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
+      const total = Number(res.headers['content-length']) || 0;
+      let received = 0;
+      const tmp = dest + '.part';
+      const out = fs.createWriteStream(tmp);
+      res.on('data', chunk => {
+        received += chunk.length;
+        if (total) onProgress?.(received / total);
+      });
+      res.pipe(out);
+      out.on('error', reject);
+      out.on('finish', () => {
+        out.close(() => {
+          fs.rename(tmp, dest, err => {
+            if (err) return reject(err);
+            if (dest.endsWith('.AppImage')) { try { fs.chmodSync(dest, 0o755); } catch {} }
+            onProgress?.(1);
+            resolve(dest);
+          });
+        });
+      });
+    }).on('error', reject);
+  });
+}
+function installIpcHandlers() {
+  ipcMain.handle('orbit:download-installer', async (event, { url, filename }) => {
+    const name = safeFilename(filename);
+    if (!name || !isReleaseAssetUrl(url)) throw new Error('Μη επιτρεπτό αρχείο ενημέρωσης.');
+    const dir = app.getPath('downloads');
+    fs.mkdirSync(dir, { recursive: true });
+    const dest = path.join(dir, name);
+    return downloadToFile(url, dest, fraction => {
+      if (!event.sender.isDestroyed()) event.sender.send('orbit:download-progress', { fraction, filename: name });
+    });
+  });
+  ipcMain.handle('orbit:reveal-file', async (_event, filePath) => {
+    const p = String(filePath || '');
+    if (!p.startsWith(app.getPath('downloads') + path.sep)) throw new Error('Μη επιτρεπτή διαδρομή.');
+    shell.showItemInFolder(p);
+    return true;
+  });
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -22,6 +91,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
       spellcheck: false
     }
   });
@@ -34,13 +104,9 @@ function createWindow() {
     const allowed = url.startsWith('file://') || (remoteUrl && url.startsWith(remoteUrl));
     if (!allowed) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
   });
-  if (remoteUrl) {
-    let fellBack = false;
-    win.webContents.once('did-fail-load', () => { if (!fellBack) { fellBack = true; win.loadFile(localIndex); } });
-    win.loadURL(remoteUrl).catch(() => { if (!fellBack) { fellBack = true; win.loadFile(localIndex); } });
-  } else {
-    win.loadFile(localIndex);
-  }
+  // Offline-first: the bundled release is the app. GitHub Pages is only an
+  // update source the user explicitly consents to in the UI, never an auto-load.
+  win.loadFile(localIndex);
 }
 function isTrustedOrigin(url) {
   if (!url) return true;
@@ -60,6 +126,7 @@ function installPermissionHandlers() {
 }
 app.whenReady().then(() => {
   installPermissionHandlers();
+  installIpcHandlers();
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) { app.quit(); return; }
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

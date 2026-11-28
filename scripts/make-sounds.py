@@ -70,7 +70,9 @@ def render(spec):
 
 
 def main():
-    out = ROOT / 'releases' / '1.0.7' / 'sounds'
+    import json
+    latest = json.loads((ROOT / 'versions.json').read_text())['latest']
+    out = ROOT / 'releases' / latest / 'sounds'
     out.mkdir(parents=True, exist_ok=True)
     for name, spec in SOUNDS.items():
         data = render(spec)

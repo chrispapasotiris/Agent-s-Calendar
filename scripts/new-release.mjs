@@ -24,9 +24,20 @@ await cp(join(releasesDir, latest), target, { recursive: true });
 const corePath = join(target, 'core.js');
 await writeFile(corePath, (await readFile(corePath, 'utf8')).replace(/export const APP_VERSION = '[^']+';/, `export const APP_VERSION = '${version}';`));
 
+async function listFilesRecursive(base, prefix = '') {
+  const out = [];
+  for (const entry of await readdir(join(base, prefix), { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...await listFilesRecursive(base, rel));
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out.sort();
+}
+
 const manifest = { latest: version, releases: [] };
 for (const dir of [...existing, version].sort((a,b) => a.localeCompare(b, undefined, { numeric: true }))) {
-  const files = (await readdir(join(releasesDir, dir))).filter(f => /\.(js|css|html)$/.test(f)).sort();
+  // Hash every shipped file, including sounds/*.wav, so native/PWA updates verify the full release.
+  const files = await listFilesRecursive(join(releasesDir, dir));
   const integrity = {};
   for (const f of files) integrity[f] = 'sha256-' + createHash('sha256').update(await readFile(join(releasesDir, dir, f))).digest('base64');
   const old = (await readManifestSafe()).releases?.find(r => r.version === dir);

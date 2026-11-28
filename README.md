@@ -208,3 +208,34 @@ MIT — κάνε ό,τι θέλεις με τον κώδικα. Καλή χρή�
 - **Ειδοποιήσεις στο σύστημα:** στο Android μέσω `@capacitor/local-notifications` (κανάλι με ήχο, `POST_NOTIFICATIONS`, exact alarms), στο PWA μέσω service worker με `silent: false`.
 
 Δες **[AUDIT-1.0.6.md](AUDIT-1.0.6.md)** για την αναφορά ελέγχου της προηγούμενης έκδοσης.
+
+## Τι νέο υπάρχει στο 1.0.8
+
+- **Διορθώθηκε το Android build:** οι ήχοι στο `res/raw` μετονομάζονται σε ασφαλή ονόματα `orbit_sound_*.wav`. Το `double.wav` απέτυχε επειδή το `double` είναι δεσμευμένη λέξη της Java/Android resource names.
+- **Android ειδοποιήσεις:** η μηχανή υπενθυμίσεων δεν απαιτεί πλέον το Web Notification API που λείπει από το Android WebView. Κάθε ήχος έχει δικό του notification channel, γιατί τα Android channels δεν αλλάζουν ήχο αφού δημιουργηθούν.
+- **Desktop offline-first:** το Windows/Linux app ανοίγει πάντα την τοπική bundled έκδοση. Το GitHub Pages χρησιμοποιείται μόνο για έλεγχο ενημέρωσης με τη συγκατάθεσή σου.
+- **Desktop λήψη installer:** γίνεται από το κύριο Electron process με πραγματική μπάρα προόδου και αποθήκευση στον φάκελο Λήψεις, χωρίς να εκτίθεται Node στο UI.
+
+## Εγκατάσταση σε Linux Mint Cinnamon
+
+Δεν χρειάζεσαι `tmux` ή build από source. Κατέβασε έτοιμο αρχείο από το GitHub Release του tag `native-1.0.8`:
+
+- Προτεινόμενο: `Orbit-Calendar-1.0.8-linux-x86_64.deb`
+- Εναλλακτικά: `Orbit-Calendar-1.0.8-linux-x86_64.AppImage`
+
+Για `.deb`, στο απλό τερματικό:
+
+```bash
+cd ~/Downloads
+sudo apt install ./Orbit-Calendar-1.0.8-linux-x86_64.deb
+```
+
+Για `.AppImage`:
+
+```bash
+cd ~/Downloads
+chmod +x Orbit-Calendar-1.0.8-linux-x86_64.AppImage
+./Orbit-Calendar-1.0.8-linux-x86_64.AppImage
+```
+
+Αν το repo είναι private, πρέπει να είσαι συνδεδεμένος στον GitHub browser για να κατεβάσεις τα release assets.

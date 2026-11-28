@@ -41,14 +41,21 @@ for (const entry of await readdir(resDir)) {
 }
 
 // 3. Notification sounds must live in res/raw for Android channels.
+// Android resource names may not be Java keywords ("double" broke CI), so every
+// raw sound is prefixed. The app uses the same orbit_sound_<id>.wav mapping.
 const soundsDir = join(here, '..', '..', 'releases', JSON.parse(await readFile(join(here,'..','..','versions.json'),'utf8')).latest, 'sounds');
 try {
   const rawDir = join(here, 'android', 'app', 'src', 'main', 'res', 'raw');
+  await rm(rawDir, { recursive: true, force: true });
   await mkdir(rawDir, { recursive: true });
   const files = (await readdir(soundsDir)).filter(f => f.endsWith('.wav'));
-  for (const f of files) await copyFile(join(soundsDir, f), join(rawDir, f));
-  console.log(`✔ ${files.length} notification sounds copied to res/raw`);
-} catch { console.warn('⚠ notification sounds not found; system default will be used'); }
+  for (const f of files) {
+    const target = `orbit_sound_${f}`;
+    if (!/^[a-z][a-z0-9_]*\.wav$/.test(target)) throw new Error(`Unsafe Android resource name: ${target}`);
+    await copyFile(join(soundsDir, f), join(rawDir, target));
+  }
+  console.log(`✔ ${files.length} notification sounds copied to res/raw as orbit_sound_*.wav`);
+} catch (err) { console.warn(`⚠ notification sounds not copied (${err.message}); system default will be used`); }
 
 // 4. Real version instead of the template's 1.0.
 const gradlePath = join(here, 'android', 'app', 'build.gradle');

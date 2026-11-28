@@ -61,6 +61,8 @@ check('Bilingual UI with a language setting', /language: 'el'/.test(await read(j
 check('Weekly programme with colour highlights', /buildWeeklyEvents/.test(await read(join(dir,'core.js'))) && /id="wpApply"/.test(await read(join(dir,'app.js'))) && /id="colorPicker"/.test(await read(join(dir,'app.js'))));
 check('Month grid never reads past the sliced array', !/days\[41\]\)/.test((await read(join(dir,'app.js'))).split('function renderMonth')[1] || ''));
 check('User content is excluded from translation', /data-nt/.test(await read(join(dir,'app.js'))));
+check('Android raw sounds use safe prefixed resource names', /orbit_sound_\$\{f\}/.test(await read('native/android/brand-android.mjs')) && /orbit_sound_\$\{builtIn\}\.wav/.test(await read(join(dir,'app.js'))));
+check('Desktop is offline-first with scoped installer IPC', /win\.loadFile\(localIndex\)/.test(await read('native/desktop/main.cjs')) && /orbit:download-installer/.test(await read('native/desktop/preload.cjs')));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

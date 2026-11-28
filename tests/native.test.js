@@ -91,3 +91,42 @@ test('generated Android launcher icons exist for every density', async () => {
     assert.ok(files.includes('ic_launcher_round.png'), d);
   }
 });
+
+test('REGRESSION: Android raw sound names are prefixed and never Java keywords', async () => {
+  const brand = await read('native/android/brand-android.mjs');
+  assert.match(brand, /orbit_sound_\$\{f\}/);
+  assert.match(brand, /Unsafe Android resource name/);
+  const { SOUND_IDS } = await import('../releases/' + versions.latest + '/core.js');
+  const javaKeywords = new Set(['abstract','assert','boolean','break','byte','case','catch','char','class','const','continue','default','do','double','else','enum','extends','final','finally','float','for','goto','if','implements','import','instanceof','int','interface','long','native','new','package','private','protected','public','return','short','static','strictfp','super','switch','synchronized','this','throw','throws','transient','try','void','volatile','while','true','false','null']);
+  for (const id of SOUND_IDS) {
+    const name = `orbit_sound_${id}`;
+    assert.match(name, /^[a-z][a-z0-9_]*$/);
+    assert.ok(!javaKeywords.has(name), name);
+    assert.ok(!javaKeywords.has(id) || name !== id, `${id} must not be used raw`);
+  }
+  const app = await read('releases/' + versions.latest + '/app.js');
+  assert.match(app, /orbit_sound_\$\{builtIn\}\.wav/);
+  assert.doesNotMatch(app, /const file = SOUND_IDS\.includes\(sound\) \? `\$\{sound\}\.wav`/);
+});
+
+test('Android reminder engine does not require the missing Web Notification API', async () => {
+  const app = await read('releases/' + versions.latest + '/app.js');
+  assert.match(app, /const nativeNotif = window\.Capacitor\?\.Plugins\?\.LocalNotifications/);
+  assert.match(app, /if \(!nativeNotif && \(typeof Notification === 'undefined' \|\| Notification\.permission !== 'granted'\)\) return/);
+});
+
+test('desktop wrapper is offline-first and downloads installers through a scoped IPC bridge', async () => {
+  const main = await read('native/desktop/main.cjs');
+  const preload = await read('native/desktop/preload.cjs');
+  const yml = await read('native/desktop/electron-builder.yml');
+  assert.match(main, /win\.loadFile\(localIndex\)/);
+  assert.doesNotMatch(main, /win\.loadURL\(remoteUrl\)/);
+  assert.match(main, /isReleaseAssetUrl/);
+  assert.match(main, /safeFilename/);
+  assert.match(main, /orbit:download-installer/);
+  assert.match(preload, /contextBridge\.exposeInMainWorld\('orbitDesktop'/);
+  assert.match(preload, /contextIsolation|ipcRenderer/);
+  assert.match(yml, /- preload\.cjs/);
+  const app = await read('releases/' + versions.latest + '/app.js');
+  assert.match(app, /window\.orbitDesktop\?\.downloadInstaller/);
+});

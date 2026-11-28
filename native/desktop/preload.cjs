@@ -1,0 +1,18 @@
+/* Minimal, context-isolated bridge for the desktop wrapper.
+ * The renderer cannot use Node APIs. It may only ask the main process to
+ * download a GitHub Release installer that the user explicitly approved.
+ */
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('orbitDesktop', {
+  /** Download an installer to the user's Downloads folder. Returns saved path. */
+  downloadInstaller: (url, filename) => ipcRenderer.invoke('orbit:download-installer', { url, filename }),
+  /** Subscribe to real byte progress. Returns an unsubscribe function. */
+  onDownloadProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('orbit:download-progress', listener);
+    return () => ipcRenderer.removeListener('orbit:download-progress', listener);
+  },
+  /** Reveal a downloaded file in the OS file manager. */
+  revealFile: (filePath) => ipcRenderer.invoke('orbit:reveal-file', filePath),
+});
