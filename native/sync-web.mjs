@@ -16,6 +16,16 @@ for (const target of targets) {
   for (const f of includeFiles) { try { await cp(join(root,f), join(target,f)); } catch {} }
   for (const d of includeDirs) await cp(join(root,d), join(target,d), { recursive: true });
 }
+// Native wrappers are bundled: without this they would read their own frozen
+// versions.json and never discover a newer release.
+const repo = process.env.GITHUB_REPOSITORY || '';
+const owner = repo.split('/')[0] || '';
+const name = repo.split('/')[1] || '';
+const pagesUrl = process.env.ORBIT_PAGES_URL || (owner && name ? `https://${owner.toLowerCase()}.github.io/${name}/` : '');
+const config = JSON.stringify({ pagesUrl, repo, generatedAt: new Date().toISOString() }, null, 2) + '\n';
+for (const target of targets) await (await import('node:fs/promises')).writeFile(join(target,'orbit-config.json'), config);
+console.log(pagesUrl ? `✔ update source: ${pagesUrl}` : '⚠ no GITHUB_REPOSITORY/ORBIT_PAGES_URL: native update check disabled');
+
 await mkdir(join(here,'desktop','build'), { recursive: true });
 await cp(join(root,'icons','icon-512.png'), join(here,'desktop','build','icon.png'));
 console.log('✔ native web assets synced');

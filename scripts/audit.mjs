@@ -25,8 +25,15 @@ check('Solid mobile viewport', /user-scalable=no/.test(index) && /maximum-scale=
 check('No eval / new Function', !/\beval\s*\(|new\s+Function\s*\(/.test(code + boot + sw));
 check('No document.write', !/document\.write\s*\(/.test(code + boot + sw));
 const external = (code + boot + sw + index).match(/https?:\/\/[^\s"'<>)]+/g) || [];
-const allowedExternal = external.filter(u => !/^https?:\/\/www\.w3\.org\//.test(u));
+const isAllowed = u => (/^https?:\/\/www\.w3\.org\//.test(u)
+  // Consent-gated update endpoints only (GitHub Pages manifest + GitHub Release asset).
+  || /^https:\/\/\*\.github\.io/.test(u)
+  || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u));
+const allowedExternal = external.filter(u => !isAllowed(u));
 check('No external runtime URLs', allowedExternal.length === 0, allowedExternal.join(', '));
+check('Update network access stays consent-gated', /Ναι, επιτρέπω & έλεγχος/.test(await read(join(dir,'app.js'))) && /allowNet/.test(await read(join(dir,'app.js'))));
+check('Native builds get an explicit update source', /orbit-config\.json/.test(await read(join(dir,'app.js'))) && /GITHUB_REPOSITORY/.test(await read('native/sync-web.mjs')));
+check('Alert sounds are local and validated', /SOUND_IDS/.test(await read(join(dir,'core.js'))) && /data:audio\\\//.test(await read(join(dir,'core.js'))));
 check('Service worker caches shell + release', /SHELL_FILES/.test(sw) && /RELEASE_FILES/.test(sw) && /orbit-release-/.test(sw));
 check('Service worker keeps rollback caches', !/caches\.delete\(k\)[\s\S]*orbit-release-/.test(sw) && /Keep all orbit-release/.test(sw));
 check('Update check is consent-gated in UI', /Επιτρέπεις πρόσβαση στο internet/.test(await read(join(dir,'app.js'))));

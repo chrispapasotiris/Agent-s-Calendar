@@ -34,8 +34,8 @@ Actions → Build native apps → Run workflow
 ### Με tag / Release
 
 ```bash
-git tag native-1.0.6
-git push origin native-1.0.6
+git tag native-1.0.7
+git push origin native-1.0.7
 ```
 
 Τα αρχεία θα ανέβουν και στο GitHub Release. Αν έχεις ήδη φτιάξει tag πάνω σε αποτυχημένο commit, κάνε πρώτα το fix push στο `main`, τρέξε χειροκίνητα το workflow για επιβεβαίωση, και μετά ξαναφτιάξε το tag στο σωστό commit.
@@ -75,6 +75,22 @@ sudo apt -f install
 - Το desktop Electron δίνει πλέον άδεια κάμερας **μόνο** στο origin της εφαρμογής, ώστε να δουλεύει η σάρωση QR στον υπολογιστή.
 - Το Android build παίρνει το **εικονίδιο του Orbit** σε όλες τις πυκνότητες και το πραγματικό `versionName`, αντί για το default εικονίδιο/έκδοση `1.0` του Capacitor template.
 - Το Android manifest παίρνει αυτόματα `INTERNET` για το consent-gated update check και `CAMERA` για το QR scanner, με το camera feature ως `required="false"` ώστε να μην αποκλείονται συσκευές χωρίς κάμερα.
+
+## Ενημερώσεις μέσα από τα native apps
+
+Το APK και τα desktop installers είναι **bundled**: περιέχουν τα web αρχεία μέσα τους. Χωρίς ρητή πηγή ενημερώσεων θα διάβαζαν το δικό τους `versions.json` και δεν θα έβρισκαν ποτέ νέα έκδοση.
+
+Το workflow περνάει πλέον το `GITHUB_REPOSITORY` στο `npm run sync`, το οποίο γράφει `orbit-config.json` με:
+
+```json
+{ "pagesUrl": "https://<owner>.github.io/<repo>/", "repo": "<owner>/<repo>" }
+```
+
+Έτσι ο έλεγχος ενημερώσεων πάει στο GitHub Pages, πάντα μετά από ρητή συγκατάθεση. Η εγκατάσταση:
+
+- **PWA:** λήψη της νέας έκδοσης στην cache + ενεργοποίηση, με μπάρα προόδου και SHA-256 έλεγχο.
+- **Windows/Linux:** λήψη του installer με μπάρα προόδου και αποθήκευση.
+- **Android:** άνοιγμα της λήψης του APK στον browser, γιατί η εγκατάσταση sideload ολοκληρώνεται από το λειτουργικό.
 
 ## Τι διορθώθηκε στο native CI
 

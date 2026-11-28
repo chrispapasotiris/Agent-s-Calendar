@@ -16,7 +16,15 @@ try {
 }
 
 const insert = [];
-for (const permission of ['android.permission.INTERNET', 'android.permission.CAMERA']) {
+for (const permission of [
+  'android.permission.INTERNET',
+  'android.permission.CAMERA',
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.VIBRATE',
+  'android.permission.WAKE_LOCK',
+  'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.SCHEDULE_EXACT_ALARM',
+]) {
   if (!xml.includes(`android:name="${permission}"`)) {
     insert.push(`    <uses-permission android:name="${permission}" />`);
   }

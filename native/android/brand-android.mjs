@@ -40,7 +40,17 @@ for (const entry of await readdir(resDir)) {
   }
 }
 
-// 3. Real version instead of the template's 1.0.
+// 3. Notification sounds must live in res/raw for Android channels.
+const soundsDir = join(here, '..', '..', 'releases', JSON.parse(await readFile(join(here,'..','..','versions.json'),'utf8')).latest, 'sounds');
+try {
+  const rawDir = join(here, 'android', 'app', 'src', 'main', 'res', 'raw');
+  await mkdir(rawDir, { recursive: true });
+  const files = (await readdir(soundsDir)).filter(f => f.endsWith('.wav'));
+  for (const f of files) await copyFile(join(soundsDir, f), join(rawDir, f));
+  console.log(`✔ ${files.length} notification sounds copied to res/raw`);
+} catch { console.warn('⚠ notification sounds not found; system default will be used'); }
+
+// 4. Real version instead of the template's 1.0.
 const gradlePath = join(here, 'android', 'app', 'build.gradle');
 let gradle = await readFile(gradlePath, 'utf8');
 const parts = String(pkg.version).split('.').map(n => parseInt(n, 10) || 0);
