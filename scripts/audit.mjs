@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+/** Static security + offline-readiness audit. Run: node scripts/audit.mjs */
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+
+const root = process.cwd();
+const results = [];
+const check = (name, pass, detail='') => { results.push({name, pass, detail}); };
+const read = p => readFile(join(root,p), 'utf8');
+
+const index = await read('index.html');
+const boot = await read('boot.js');
+const sw = await read('sw.js');
+const manifest = JSON.parse(await read('versions.json'));
+const latest = manifest.latest;
+const dir = join('releases', latest);
+const files = await readdir(join(root,dir));
+const jsFiles = files.filter(f=>f.endsWith('.js'));
+const code = (await Promise.all(jsFiles.map(f=>read(join(dir,f))))).join('\n');
+
+check('Strict CSP in bootstrap', /Content-Security-Policy/.test(index) && /default-src 'self'/.test(index) && !/unsafe-eval/.test(index));
+check('No inline bootstrap script', !/<script>[\s\S]*?<\/script>/.test(index.replace(/<script src=[^>]+><\/script>/g,'')));
+check('Solid mobile viewport', /user-scalable=no/.test(index) && /maximum-scale=1/.test(index));
+check('No eval / new Function', !/\beval\s*\(|new\s+Function\s*\(/.test(code + boot + sw));
+check('No document.write', !/document\.write\s*\(/.test(code + boot + sw));
+const external = (code + boot + sw + index).match(/https?:\/\/[^\s"'<>)]+/g) || [];
+const allowedExternal = external.filter(u => !u.startsWith('https://www.w3.org/'));
+check('No external runtime URLs', allowedExternal.length === 0, allowedExternal.join(', '));
+check('Service worker caches shell + release', /SHELL_FILES/.test(sw) && /RELEASE_FILES/.test(sw) && /orbit-release-/.test(sw));
+check('Service worker keeps rollback caches', !/caches\.delete\(k\)[\s\S]*orbit-release-/.test(sw) && /Keep all orbit-release/.test(sw));
+check('Update check is consent-gated in UI', /Επιτρέπεις πρόσβαση στο internet/.test(await read(join(dir,'app.js'))));
+check('versions.json integrity present', manifest.releases.every(r => r.files.every(f => r.integrity?.[f]?.startsWith('sha256-'))));
+let integrityOk = true;
+for (const r of manifest.releases) {
+  for (const f of r.files) {
+    const buf = await readFile(join(root,'releases',r.version,f));
+    const actual = 'sha256-' + createHash('sha256').update(buf).digest('base64');
+    if (actual !== r.integrity[f]) { integrityOk = false; console.error(`Integrity mismatch: ${r.version}/${f}`); }
+  }
+}
+check('SHA-256 integrity matches files', integrityOk);
+check('Latest release has mobile solid CSS', /overscroll-behavior: none/.test(await read(join(dir,'styles.css'))) && /week-mobile/.test(await read(join(dir,'styles.css'))));
+check('Dynamic month rows', /--weeks/.test(await read(join(dir,'app.js'))) && /repeat\(var\(--weeks/.test(await read(join(dir,'styles.css'))));
+
+let fail = 0;
+for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
+console.log(`\n${results.length-fail}/${results.length} checks passed`);
+process.exit(fail ? 1 : 0);

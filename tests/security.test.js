@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+
+const root = process.cwd();
+const manifest = JSON.parse(await readFile(join(root,'versions.json'),'utf8'));
+const latest = manifest.latest;
+const dir = join(root,'releases',latest);
+
+test('bootstrap has strict CSP and solid viewport', async () => {
+  const html = await readFile(join(root,'index.html'),'utf8');
+  assert.match(html, /Content-Security-Policy/);
+  assert.match(html, /default-src 'self'/);
+  assert.doesNotMatch(html, /unsafe-eval/);
+  assert.match(html, /user-scalable=no/);
+  assert.match(html, /maximum-scale=1/);
+});
+test('no eval/Function/document.write in runtime code', async () => {
+  const files = (await readdir(dir)).filter(f=>f.endsWith('.js'));
+  const code = (await Promise.all(files.map(f=>readFile(join(dir,f),'utf8')))).join('\n');
+  const boot = await readFile(join(root,'boot.js'),'utf8');
+  const sw = await readFile(join(root,'sw.js'),'utf8');
+  assert.doesNotMatch(code+boot+sw, /\beval\s*\(|new\s+Function\s*\(|document\.write\s*\(/);
+});
+test('no external runtime URLs except SVG namespace', async () => {
+  const files = (await readdir(dir)).filter(f=>/\.(js|css|html)$/.test(f));
+  const code = (await Promise.all(files.map(f=>readFile(join(dir,f),'utf8')))).join('\n');
+  const urls = code.match(/https?:\/\/[^\s"'<>)]+/g) || [];
+  assert.deepEqual(urls.filter(u=>!u.startsWith('https://www.w3.org/')), []);
+});
+test('release integrity hashes match', async () => {
+  for (const r of manifest.releases) {
+    for (const f of r.files) {
+      const buf = await readFile(join(root,'releases',r.version,f));
+      const actual = 'sha256-' + createHash('sha256').update(buf).digest('base64');
+      assert.equal(actual, r.integrity[f], `${r.version}/${f}`);
+    }
+  }
+});
+test('mobile solid layout primitives exist', async () => {
+  const css = await readFile(join(dir,'styles.css'),'utf8');
+  const app = await readFile(join(dir,'app.js'),'utf8');
+  assert.match(css, /overscroll-behavior: none/);
+  assert.match(css, /position: fixed/);
+  assert.match(css, /week-mobile/);
+  assert.match(css, /repeat\(var\(--weeks/);
+  assert.match(app, /--weeks/);
+  assert.match(app, /gesturestart/);
+});

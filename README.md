@@ -115,6 +115,10 @@ git push
 
 ---
 
+## Ασφάλεια & offline επαλήθευση
+
+Δες [SECURITY.md](SECURITY.md). Τρέξε `npm test` και `npm run audit`. Μέσα στην εφαρμογή: **Ρυθμίσεις → Έλεγχος ασφάλειας & offline**.
+
 ## Σημαντική σημείωση για υπενθυμίσεις
 
 Οι web ειδοποιήσεις χωρίς backend/push υπηρεσία είναι αξιόπιστες **όσο η εφαρμογή είναι ανοιχτή** (ή στο παρασκήνιο όσο το επιτρέπει το λειτουργικό). Το Orbit:
@@ -149,6 +153,9 @@ git push
 | `scripts/new-release.mjs` | Δημιουργία νέας αμετάβλητης έκδοσης |
 | `.github/workflows/deploy.yml` | CI tests + GitHub Pages deploy |
 | `tests/core.test.js` | Unit tests λογικής |
+| `tests/security.test.js` | Security/offline static tests |
+| `scripts/audit.mjs` | Αυτόματος έλεγχος ασφάλειας & offline |
+| `SECURITY.md` | Οδηγός επαλήθευσης |
 
 ---
 

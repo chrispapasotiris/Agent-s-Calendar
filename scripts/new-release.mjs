@@ -36,8 +36,8 @@ manifest.releases.sort((a,b) => b.version.localeCompare(a.version, undefined, { 
 await writeFile(join(root, 'versions.json'), JSON.stringify(manifest, null, 2) + '\n');
 
 // New installs bootstrap directly into the latest stable release.
-const indexPath = join(root, 'index.html');
-await writeFile(indexPath, (await readFile(indexPath, 'utf8')).replace(/var DEFAULT_VERSION = '[^']+';/, `var DEFAULT_VERSION = '${version}';`));
+const bootPath = join(root, 'boot.js');
+await writeFile(bootPath, (await readFile(bootPath, 'utf8')).replace(/var DEFAULT_VERSION = '[^']+';/, `var DEFAULT_VERSION = '${version}';`));
 const swPath = join(root, 'sw.js');
 await writeFile(swPath, (await readFile(swPath, 'utf8')).replace(/const INITIAL_RELEASE = '[^']+';/, `const INITIAL_RELEASE = '${version}';`));
 console.log(`✔ Release ${version} created from ${latest}. versions.json + bootstrap updated.`);

@@ -6,9 +6,9 @@
  * The app, not the service worker, decides when to check for updates.
  */
 const SHELL_CACHE = 'orbit-shell-v1';
-const INITIAL_RELEASE = '1.0.0';
+const INITIAL_RELEASE = '1.0.1';
 const RELEASE_CACHE = v => `orbit-release-${v}`;
-const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const SHELL_FILES = ['./', './index.html', './boot.js', './boot.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 const RELEASE_FILES = ['index.html', 'app.js', 'core.js', 'storage.js', 'styles.css'];
 
 self.addEventListener('install', event => {

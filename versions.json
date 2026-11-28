@@ -1,6 +1,25 @@
 {
-  "latest": "1.0.0",
+  "latest": "1.0.1",
   "releases": [
+    {
+      "version": "1.0.1",
+      "date": "2026-11-28",
+      "notes": "Mobile solid layout, strict CSP, security/offline audit, dynamic month rows",
+      "files": [
+        "app.js",
+        "core.js",
+        "index.html",
+        "storage.js",
+        "styles.css"
+      ],
+      "integrity": {
+        "app.js": "sha256-jYNNW34k5qPO4HEY41ExbPLStmhIWm5p2vhtEdLIFPk=",
+        "core.js": "sha256-Z9k/9gkcGYGi3J4V3X6hUIQT5zOVzNT7OvdIcrUgfu8=",
+        "index.html": "sha256-OE6ssNOhT89HeS19/JMiGEElGDpld3HEYoNZRq3auJQ=",
+        "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
+        "styles.css": "sha256-177QrpP+TkKaZo0qerDkcxA+Z4htbqEMzNYHuT9lEfs="
+      }
+    },
     {
       "version": "1.0.0",
       "date": "2026-11-28",
@@ -15,7 +34,7 @@
       "integrity": {
         "app.js": "sha256-1RLBww1PVsgVLjagm7YaYpiIskR2n1zi32+Yh5sE3CE=",
         "core.js": "sha256-hWsussv8YC12hHVsrWTQS15XvbAQTyOAmj3NX74angI=",
-        "index.html": "sha256-CRvkJtI9bZhBptAZhUqkw3XBYZqidqluk3b4PeKhSXY=",
+        "index.html": "sha256-OE6ssNOhT89HeS19/JMiGEElGDpld3HEYoNZRq3auJQ=",
         "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
         "styles.css": "sha256-cCXIrBHC2quAVf0fcDeZ9tqA99YUfMjDOJXtY1pIZvY="
       }

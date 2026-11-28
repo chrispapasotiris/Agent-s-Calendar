@@ -1,0 +1,39 @@
+/* Stable bootstrap + recovery shell.
+     The app itself lives in immutable /releases/<version>/ directories.
+     Active version + last-known-good history are stored locally, so a broken
+     future release can never strand the user: this shell offers cached rollback. */
+  (function () {
+    var DEFAULT_VERSION = '1.0.1';
+    var KEY = 'orbit.release.v1';
+    function valid(v){ return /^\d+\.\d+\.\d+$/.test(v || ''); }
+    function readState(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } }
+    function writeState(s){ try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){} }
+    var state = readState();
+    var version = valid(state.active) ? state.active : DEFAULT_VERSION;
+    var previous = valid(state.previous) ? state.previous : null;
+    var history = Array.isArray(state.history) ? state.history.filter(valid) : [];
+    writeState({ active: version, previous: previous, history: history, bootedAt: state.bootedAt || null });
+    window.OrbitRelease = {
+      version: version, previous: previous, history: history, defaultVersion: DEFAULT_VERSION,
+      getState: readState,
+      markGood: function(){ var s=readState(); s.bootedAt=new Date().toISOString(); s.lastGood=version; writeState(s); },
+      activate: function(next){ var s=readState(); var h=(s.history||[]).filter(function(v){return v!==next && v!==s.active;}); if(s.active) h.unshift(s.active); writeState({active:next,previous:s.active||null,history:h.slice(0,8),lastGood:s.lastGood||null,bootedAt:null}); location.reload(); },
+      rollback: function(){ var s=readState(); var target=s.previous || (s.history||[])[0] || DEFAULT_VERSION; this.activate(target); }
+    };
+    function showRecovery(message){
+      var boot=document.getElementById('boot');
+      boot.innerHTML='<div><div class="orb">◎</div><strong>Το Orbit χρειάζεται ανάκτηση</strong><p class="muted">'+message+'</p><button class="btn" id="recover">Επιστροφή στην προηγούμενη έκδοση</button><button class="btn" id="retry">Δοκίμασε ξανά</button><p class="muted">Τα γεγονότά σου μένουν αποθηκευμένα στη συσκευή.</p></div>';
+      document.getElementById('recover').onclick=function(){ window.OrbitRelease.rollback(); };
+      document.getElementById('retry').onclick=function(){ location.reload(); };
+    }
+    var watchdog=setTimeout(function(){ showRecovery('Η έκδοση '+version+' δεν ξεκίνησε εγκαίρως.'); }, 12000);
+    window.addEventListener('orbit:ready', function(){ clearTimeout(watchdog); document.getElementById('boot').remove(); window.OrbitRelease.markGood(); }, {once:true});
+    window.addEventListener('orbit:fatal', function(e){ clearTimeout(watchdog); showRecovery(e.detail || 'Σφάλμα εκκίνησης.'); });
+    var css=document.createElement('link'); css.rel='stylesheet'; css.href='./releases/'+version+'/styles.css'; document.head.appendChild(css);
+    var script=document.createElement('script'); script.type='module'; script.src='./releases/'+version+'/app.js';
+    script.onerror=function(){ clearTimeout(watchdog); showRecovery('Δεν βρέθηκαν τα αρχεία της έκδοσης '+version+'.'); };
+    document.body.appendChild(script);
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js').catch(function(){}); });
+    }
+  })();

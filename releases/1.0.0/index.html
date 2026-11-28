@@ -1,69 +1,7 @@
 <!doctype html>
-<html lang="el">
-<head>
-  <meta charset="utf-8">
-  <base href="../../">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#7c6cf2">
-  <meta name="description" content="Orbit — το όμορφο, γρήγορο, offline ημερολόγιό σου.">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Orbit">
-  <title>Orbit Calendar</title>
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <style>
-    html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f5fb;color:#25233a}
-    #boot{height:100%;display:grid;place-items:center;text-align:center;padding:24px;box-sizing:border-box}
-    .orb{width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#7c6cf2,#5a8dee);display:grid;place-items:center;color:#fff;font-size:30px;font-weight:800;margin:0 auto 18px;box-shadow:0 12px 30px #7c6cf244}
-    .muted{color:#77748e;font-size:14px}.btn{border:0;border-radius:12px;padding:12px 18px;background:#7c6cf2;color:#fff;font-weight:700;cursor:pointer;margin:6px}
-    @media(prefers-color-scheme:dark){html,body{background:#14131d;color:#f0eef8}.muted{color:#a09db5}}
-  </style>
-</head>
-<body>
-  <div id="app"></div>
-  <div id="boot"><div><div class="orb">◎</div><strong>Φορτώνει το Orbit…</strong><p class="muted">Το ημερολόγιό σου, παντού μαζί σου.</p></div></div>
-  <script>
-  /* Stable bootstrap + recovery shell.
-     The app itself lives in immutable /releases/<version>/ directories.
-     Active version + last-known-good history are stored locally, so a broken
-     future release can never strand the user: this shell offers cached rollback. */
-  (function () {
-    var DEFAULT_VERSION = '1.0.0';
-    var KEY = 'orbit.release.v1';
-    function valid(v){ return /^\d+\.\d+\.\d+$/.test(v || ''); }
-    function readState(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } }
-    function writeState(s){ try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){} }
-    var state = readState();
-    var version = valid(state.active) ? state.active : DEFAULT_VERSION;
-    var previous = valid(state.previous) ? state.previous : null;
-    var history = Array.isArray(state.history) ? state.history.filter(valid) : [];
-    writeState({ active: version, previous: previous, history: history, bootedAt: state.bootedAt || null });
-    window.OrbitRelease = {
-      version: version, previous: previous, history: history, defaultVersion: DEFAULT_VERSION,
-      getState: readState,
-      markGood: function(){ var s=readState(); s.bootedAt=new Date().toISOString(); s.lastGood=version; writeState(s); },
-      activate: function(next){ var s=readState(); var h=(s.history||[]).filter(function(v){return v!==next && v!==s.active;}); if(s.active) h.unshift(s.active); writeState({active:next,previous:s.active||null,history:h.slice(0,8),lastGood:s.lastGood||null,bootedAt:null}); location.reload(); },
-      rollback: function(){ var s=readState(); var target=s.previous || (s.history||[])[0] || DEFAULT_VERSION; this.activate(target); }
-    };
-    function showRecovery(message){
-      var boot=document.getElementById('boot');
-      boot.innerHTML='<div><div class="orb">◎</div><strong>Το Orbit χρειάζεται ανάκτηση</strong><p class="muted">'+message+'</p><button class="btn" id="recover">Επιστροφή στην προηγούμενη έκδοση</button><button class="btn" id="retry">Δοκίμασε ξανά</button><p class="muted">Τα γεγονότά σου μένουν αποθηκευμένα στη συσκευή.</p></div>';
-      document.getElementById('recover').onclick=function(){ window.OrbitRelease.rollback(); };
-      document.getElementById('retry').onclick=function(){ location.reload(); };
-    }
-    var watchdog=setTimeout(function(){ showRecovery('Η έκδοση '+version+' δεν ξεκίνησε εγκαίρως.'); }, 12000);
-    window.addEventListener('orbit:ready', function(){ clearTimeout(watchdog); document.getElementById('boot').remove(); window.OrbitRelease.markGood(); }, {once:true});
-    window.addEventListener('orbit:fatal', function(e){ clearTimeout(watchdog); showRecovery(e.detail || 'Σφάλμα εκκίνησης.'); });
-    var css=document.createElement('link'); css.rel='stylesheet'; css.href='./releases/'+version+'/styles.css'; document.head.appendChild(css);
-    var script=document.createElement('script'); script.type='module'; script.src='./releases/'+version+'/app.js';
-    script.onerror=function(){ clearTimeout(watchdog); showRecovery('Δεν βρέθηκαν τα αρχεία της έκδοσης '+version+'.'); };
-    document.body.appendChild(script);
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js').catch(function(){}); });
-    }
-  })();
-  </script>
-</body>
-</html>
+<html lang="el"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="refresh" content="0; url=../../">
+<title>Orbit Calendar</title></head>
+<body><p><a href="../../">Άνοιγμα Orbit Calendar</a></p></body></html>
