@@ -1,0 +1,13 @@
+{
+  "name": "calendar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Orbit — όμορφο, offline-first, installable ημερολόγιο (PWA) με ασφαλείς ενημερώσεις και rollback.",
+  "scripts": {
+    "test": "node --test tests/",
+    "serve": "python3 -m http.server 8080 --bind 0.0.0.0",
+    "release": "node scripts/new-release.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

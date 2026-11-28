@@ -1,0 +1,24 @@
+{
+  "latest": "1.0.0",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-28",
+      "notes": "Αρχική σταθερή έκδοση: προβολές μήνα/εβδομάδας/ημέρας/ατζέντας, επαναλήψεις, υπενθυμίσεις, offline, backup/ICS, ενημερώσεις με συγκατάθεση και rollback.",
+      "files": [
+        "app.js",
+        "core.js",
+        "index.html",
+        "storage.js",
+        "styles.css"
+      ],
+      "integrity": {
+        "app.js": "sha256-1RLBww1PVsgVLjagm7YaYpiIskR2n1zi32+Yh5sE3CE=",
+        "core.js": "sha256-hWsussv8YC12hHVsrWTQS15XvbAQTyOAmj3NX74angI=",
+        "index.html": "sha256-CRvkJtI9bZhBptAZhUqkw3XBYZqidqluk3b4PeKhSXY=",
+        "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
+        "styles.css": "sha256-cCXIrBHC2quAVf0fcDeZ9tqA99YUfMjDOJXtY1pIZvY="
+      }
+    }
+  ]
+}
