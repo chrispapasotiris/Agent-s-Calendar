@@ -37,7 +37,7 @@ python3 -m http.server 8080 --bind 0.0.0.0
 Τα tests τρέχουν με Node 20+:
 
 ```bash
-node --test tests/
+node --test tests/core.test.js tests/security.test.js
 ```
 
 ---
