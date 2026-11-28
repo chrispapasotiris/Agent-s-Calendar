@@ -1,6 +1,25 @@
 {
-  "latest": "1.0.1",
+  "latest": "1.0.2",
   "releases": [
+    {
+      "version": "1.0.2",
+      "date": "2026-11-28",
+      "notes": "Mobile topbar compact/solid, locked sidebar horizontal movement, preserved vertical scroll",
+      "files": [
+        "app.js",
+        "core.js",
+        "index.html",
+        "storage.js",
+        "styles.css"
+      ],
+      "integrity": {
+        "app.js": "sha256-KdTkJW/wXIoY3dhh1Xq+aG2dUI/8fh6xf+aKdxDrABI=",
+        "core.js": "sha256-rjjjmiUvtSfwYZLnP2oEGEi/NYDMetZNP9SBKAksEZQ=",
+        "index.html": "sha256-OE6ssNOhT89HeS19/JMiGEElGDpld3HEYoNZRq3auJQ=",
+        "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
+        "styles.css": "sha256-O+tHTiMWGyyD74pr4nISnVKbsXVHiMcz6PKCCmjy3iU="
+      }
+    },
     {
       "version": "1.0.1",
       "date": "2026-11-28",

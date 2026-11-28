@@ -42,6 +42,7 @@ for (const r of manifest.releases) {
 check('SHA-256 integrity matches files', integrityOk);
 check('Latest release has mobile solid CSS', /overscroll-behavior: none/.test(await read(join(dir,'styles.css'))) && /week-mobile/.test(await read(join(dir,'styles.css'))));
 check('Dynamic month rows', /--weeks/.test(await read(join(dir,'app.js'))) && /repeat\(var\(--weeks/.test(await read(join(dir,'styles.css'))));
+check('Solid mobile topbar + locked drawer', /grid-template-rows: 40px 36px/.test(await read(join(dir,'styles.css'))) && /touch-action: pan-y/.test(await read(join(dir,'styles.css'))) && /lockDrawerHorizontalMotion/.test(await read(join(dir,'app.js'))));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

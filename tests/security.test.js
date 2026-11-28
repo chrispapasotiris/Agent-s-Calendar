@@ -48,4 +48,8 @@ test('mobile solid layout primitives exist', async () => {
   assert.match(css, /repeat\(var\(--weeks/);
   assert.match(app, /--weeks/);
   assert.match(app, /gesturestart/);
+  assert.match(css, /grid-template-rows: 40px 36px/);
+  assert.match(css, /touch-action: pan-y/);
+  assert.match(css, /overflow-x: hidden/);
+  assert.match(app, /lockDrawerHorizontalMotion/);
 });
