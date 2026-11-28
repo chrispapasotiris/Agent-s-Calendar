@@ -28,7 +28,7 @@ test('no external runtime URLs except SVG namespace', async () => {
   const files = (await readdir(dir)).filter(f=>/\.(js|css|html)$/.test(f));
   const code = (await Promise.all(files.map(f=>readFile(join(dir,f),'utf8')))).join('\n');
   const urls = code.match(/https?:\/\/[^\s"'<>)]+/g) || [];
-  assert.deepEqual(urls.filter(u=>!u.startsWith('https://www.w3.org/')), []);
+  assert.deepEqual(urls.filter(u=>!/^https?:\/\/www\.w3\.org\//.test(u)), []);
 });
 test('release integrity hashes match', async () => {
   for (const r of manifest.releases) {

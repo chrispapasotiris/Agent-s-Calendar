@@ -1,6 +1,31 @@
 {
-  "latest": "1.0.2",
+  "latest": "1.0.3",
   "releases": [
+    {
+      "version": "1.0.3",
+      "date": "2026-11-28",
+      "notes": "Encrypted offline QR sync packages, camera scan, merge/replace import",
+      "files": [
+        "app.js",
+        "core.js",
+        "index.html",
+        "jsQR.js",
+        "qrcode.min.js",
+        "storage.js",
+        "styles.css",
+        "sync.js"
+      ],
+      "integrity": {
+        "app.js": "sha256-paq0ao7Z+W6Z/puH5RHKywHySHCv+VDxYY65uWQoX8w=",
+        "core.js": "sha256-yZj/WmD7UFAscjrfk4n6nEANxCyu/rU1lg4l3IWsciM=",
+        "index.html": "sha256-OE6ssNOhT89HeS19/JMiGEElGDpld3HEYoNZRq3auJQ=",
+        "jsQR.js": "sha256-G3HCY1BmtgIIG1gsUbH77sPmyENPgW5ZhlF1oltsG0o=",
+        "qrcode.min.js": "sha256-+QsD/j37C40GQimQD5D8CnOJku0QJNoDqjh87tAdEpo=",
+        "storage.js": "sha256-n3nIddYpArhol2tjYKddHinAG7uJKPyX5SjXfzfk914=",
+        "styles.css": "sha256-O+tHTiMWGyyD74pr4nISnVKbsXVHiMcz6PKCCmjy3iU=",
+        "sync.js": "sha256-eI2BtrwBn4mYHzKhu/49vmxyv4f+0oTuOVOvUFd2Ono="
+      }
+    },
     {
       "version": "1.0.2",
       "date": "2026-11-28",

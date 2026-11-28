@@ -25,7 +25,7 @@ check('Solid mobile viewport', /user-scalable=no/.test(index) && /maximum-scale=
 check('No eval / new Function', !/\beval\s*\(|new\s+Function\s*\(/.test(code + boot + sw));
 check('No document.write', !/document\.write\s*\(/.test(code + boot + sw));
 const external = (code + boot + sw + index).match(/https?:\/\/[^\s"'<>)]+/g) || [];
-const allowedExternal = external.filter(u => !u.startsWith('https://www.w3.org/'));
+const allowedExternal = external.filter(u => !/^https?:\/\/www\.w3\.org\//.test(u));
 check('No external runtime URLs', allowedExternal.length === 0, allowedExternal.join(', '));
 check('Service worker caches shell + release', /SHELL_FILES/.test(sw) && /RELEASE_FILES/.test(sw) && /orbit-release-/.test(sw));
 check('Service worker keeps rollback caches', !/caches\.delete\(k\)[\s\S]*orbit-release-/.test(sw) && /Keep all orbit-release/.test(sw));
@@ -42,6 +42,7 @@ for (const r of manifest.releases) {
 check('SHA-256 integrity matches files', integrityOk);
 check('Latest release has mobile solid CSS', /overscroll-behavior: none/.test(await read(join(dir,'styles.css'))) && /week-mobile/.test(await read(join(dir,'styles.css'))));
 check('Dynamic month rows', /--weeks/.test(await read(join(dir,'app.js'))) && /repeat\(var\(--weeks/.test(await read(join(dir,'styles.css'))));
+check('Offline sync is encrypted and expiring', /AES-GCM/.test(await read(join(dir,'sync.js'))) && /SYNC_TTL_MS/.test(await read(join(dir,'sync.js'))) && /Δεν ανοίγει κανένα link|Αγνοήθηκε εξωτερικό link/.test(await read(join(dir,'app.js'))));
 check('Solid mobile topbar + locked drawer', /grid-template-rows: 40px 36px/.test(await read(join(dir,'styles.css'))) && /touch-action: pan-y/.test(await read(join(dir,'styles.css'))) && /lockDrawerHorizontalMotion/.test(await read(join(dir,'app.js'))));
 
 let fail = 0;

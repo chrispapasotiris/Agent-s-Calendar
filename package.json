@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Orbit — όμορφο, offline-first, installable ημερολόγιο (PWA) με ασφαλείς ενημερώσεις και rollback.",
   "scripts": {
-    "test": "node --test tests/core.test.js tests/security.test.js",
+    "test": "node --test tests/core.test.js tests/security.test.js tests/sync.test.js",
     "audit": "node scripts/audit.mjs",
     "serve": "python3 -m http.server 8080 --bind 0.0.0.0",
     "release": "node scripts/new-release.mjs"
