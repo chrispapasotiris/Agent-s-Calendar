@@ -3,6 +3,15 @@
   "version": "1.0.4",
   "private": true,
   "description": "Orbit Calendar desktop wrapper (Windows/Linux)",
+  "homepage": "https://github.com/Agent-s-Calendar/Agent-s-Calendar",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Agent-s-Calendar/Agent-s-Calendar.git"
+  },
+  "author": {
+    "name": "Orbit Calendar",
+    "email": "orbit-calendar@users.noreply.github.com"
+  },
   "main": "main.cjs",
   "scripts": {
     "sync": "node ../sync-web.mjs",

@@ -15,7 +15,7 @@
 1. Desktop Windows/Linux με Electron + electron-builder
 2. Android APK με Capacitor
 
-Τρέχει είτε χειροκίνητα είτε σε tag.
+Τρέχει είτε χειροκίνητα είτε σε tag. Πριν από κάθε native build τρέχουν τα ίδια web tests + security/offline audit, ώστε να μην περνάει native build αν έχει σπάσει η web βάση.
 
 ### Χειροκίνητα
 
@@ -34,11 +34,11 @@ Actions → Build native apps → Run workflow
 ### Με tag / Release
 
 ```bash
-git tag native-1.0.3
-git push origin native-1.0.3
+git tag native-1.0.4
+git push origin native-1.0.4
 ```
 
-Τα αρχεία θα ανέβουν και στο GitHub Release.
+Τα αρχεία θα ανέβουν και στο GitHub Release. Αν έχεις ήδη φτιάξει tag πάνω σε αποτυχημένο commit, κάνε πρώτα το fix push στο `main`, τρέξε χειροκίνητα το workflow για επιβεβαίωση, και μετά ξαναφτιάξε το tag στο σωστό commit.
 
 ## Εγκατάσταση
 
@@ -72,6 +72,13 @@ sudo apt -f install
 - Windows/Linux installers είναι **unsigned** εκτός αν προσθέσεις code-signing certificates.
 - Για διανομή σε φίλους, προτίμησε GitHub Releases. Αν χρειαστεί μελλοντικά signed Android release, θα είναι πάλι για απευθείας διάθεση, όχι για store.
 - Το `native/desktop/config.json` μπορεί προαιρετικά να δείχνει στο GitHub Pages URL. Αν είναι κενό, χρησιμοποιεί μόνο τα bundled αρχεία.
+- Το Android manifest παίρνει αυτόματα `INTERNET` για το consent-gated update check και `CAMERA` για το QR scanner, με το camera feature ως `required="false"` ώστε να μην αποκλείονται συσκευές χωρίς κάμερα.
+
+## Τι διορθώθηκε στο native CI
+
+- **Android:** δεν χρησιμοποιείται πλέον το `android-actions/setup-android` με το παλιό πακέτο `tools`. Το workflow χρησιμοποιεί το προεγκατεστημένο `sdkmanager`, αποδέχεται τις άδειες μη διαδραστικά και εγκαθιστά μόνο `platform-tools`, `platforms;android-34`, `build-tools;34.0.0`.
+- **Linux desktop:** το `package.json` έχει `homepage`, `repository` και `author.email`, και το `electron-builder.yml` ορίζει Linux `maintainer`, ώστε να χτίζεται το `.deb`.
+- **Windows desktop:** το `publish: null` εμποδίζει το electron-builder να συμπεράνει GitHub publisher από το `GH_TOKEN` και να σκάσει στο update-info στάδιο. Τα αρχεία ανεβαίνουν στο Release από το ξεχωριστό GitHub Actions job, όχι από το electron-builder.
 
 ## Τοπικό build (προαιρετικά)
 
@@ -92,6 +99,7 @@ npm install
 npm run sync
 npx cap add android
 npx cap sync android
+node patch-manifest.mjs
 cd android
 ./gradlew assembleDebug
 ```

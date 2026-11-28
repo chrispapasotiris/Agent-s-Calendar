@@ -11,6 +11,10 @@ files:
   - build/icon.png
   - package.json
 icon: build/icon.png
+# Native installers are distributed by GitHub Actions/Releases, not electron-builder publish.
+# Explicit null prevents electron-builder from inferring a GitHub publisher from GH_TOKEN
+# and avoids the Windows "Cannot read properties of null (reading 'channel')" update-info bug.
+publish: null
 win:
   target:
     - target: nsis
@@ -28,5 +32,6 @@ linux:
       arch: [x64]
   category: Office
   synopsis: Offline-first calendar
+  maintainer: "Orbit Calendar <orbit-calendar@users.noreply.github.com>"
   desktop:
     StartupWMClass: Orbit Calendar
