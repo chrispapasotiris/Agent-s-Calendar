@@ -34,3 +34,50 @@ test('merge plan newer wins', () => {
 test('code normalization', () => {
   assert.equal(normalizeSyncCode('abcd-2345'), 'ABCD2345');
 });
+
+// --- 1.0.9 sync UX / safety regressions (source-level) ---
+import { readFile } from 'node:fs/promises';
+const app109 = await readFile(new URL('../releases/1.0.9/app.js', import.meta.url), 'utf8');
+const recv = app109.split('async function openSyncReceive()')[1].split('// ---------- Search')[0];
+const send = app109.split('async function openSyncSend()')[1].split('async function openSyncReceive()')[0];
+
+test('REGRESSION: receive dialog binds ALL close/cancel buttons (Άκυρο was dead)', () => {
+  assert.match(recv, /\$\$\('\[data-close\]', dialogEl\)\.forEach\(b => b\.onclick = closeDialog\)/);
+  assert.match(recv, /data-close>Άκυρο</);
+});
+
+test('receive dialog states the receiving role and local event count', () => {
+  assert.match(recv, /Αυτή η συσκευή λαμβάνει/);
+  assert.match(recv, /sync-role receive/);
+  assert.match(recv, /localCount/);
+});
+
+test('send dialog states the sending role and warns when local is empty', () => {
+  assert.match(send, /Αυτή η συσκευή στέλνει/);
+  assert.match(send, /sync-role send/);
+  assert.match(send, /localCount===0/);
+});
+
+test('empty incoming package cannot silently wipe local data via replace', () => {
+  assert.match(recv, /emptyIncoming && state\.store\.events\.length>0/);
+  assert.match(recv, /function confirmReplace/);
+  assert.match(recv, /syncReplaceYes/);
+  assert.match(recv, /syncReplaceBack/);
+});
+
+test('merge offers a two-way send-back step', () => {
+  assert.match(recv, /syncBack/);
+  assert.match(recv, /openSyncSend\(\)/);
+  assert.match(recv, /Στείλε πίσω/);
+});
+
+test('merge logic still adds new events and never deletes on merge', () => {
+  const a = normalizeEvent({ title: 'A', start: '2026-11-28T10:00', end: '2026-11-28T11:00' });
+  const b = normalizeEvent({ title: 'B', start: '2026-11-29T10:00', end: '2026-11-29T11:00' });
+  const plan = planMerge([a], [b]);
+  assert.equal(plan.added, 1);
+  assert.equal(plan.toSave.length, 1);
+  const empty = planMerge([a], []);
+  assert.equal(empty.added, 0);
+  assert.equal(empty.toSave.length, 0); // merge with empty incoming keeps local intact
+});

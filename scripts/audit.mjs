@@ -63,6 +63,9 @@ check('Month grid never reads past the sliced array', !/days\[41\]\)/.test((awai
 check('User content is excluded from translation', /data-nt/.test(await read(join(dir,'app.js'))));
 check('Android raw sounds use safe prefixed resource names', /orbit_sound_\$\{f\}/.test(await read('native/android/brand-android.mjs')) && /orbit_sound_\$\{builtIn\}\.wav/.test(await read(join(dir,'app.js'))));
 check('Desktop is offline-first with scoped installer IPC', /win\.loadFile\(localIndex\)/.test(await read('native/desktop/main.cjs')) && /orbit:download-installer/.test(await read('native/desktop/preload.cjs')));
+const syncRecv = (await read(join(dir,'app.js'))).split('async function openSyncReceive()')[1].split('// ---------- Search')[0];
+check('Sync cancel/close buttons all bound', /\$\$\('\[data-close\]', dialogEl\)\.forEach/.test(syncRecv));
+check('Sync guards empty-package replace and offers two-way', /confirmReplace/.test(syncRecv) && /syncBack/.test(syncRecv));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
