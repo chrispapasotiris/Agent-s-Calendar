@@ -20,6 +20,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -98,7 +101,72 @@ public class OrbitUpdaterPlugin extends Plugin {
     private boolean isAllowedUrl(String url) {
         if (url == null) return false;
         if (!url.startsWith("https://github.com/")) return false;
-        return url.contains("/releases/download/native-");
+        // Both channels are legitimate; the app only ever asks for its own.
+        return url.contains("/releases/download/native-") || url.contains("/releases/download/dev-");
+    }
+
+    /**
+     * Verify the downloaded file really is an installable APK BEFORE handing it
+     * to the system installer. Without this, an HTML error page or a truncated
+     * download produced Android's useless "There was a problem parsing the
+     * package" dialog with no explanation.
+     */
+    private String validateApk(File file, long expectedBytes) throws Exception {
+        if (!file.exists() || file.length() < 10240) {
+            throw new Exception("Το αρχείο είναι ελλιπές (" + file.length() + " bytes). Η λήψη δεν ολοκληρώθηκε.");
+        }
+        if (expectedBytes > 0 && file.length() != expectedBytes) {
+            throw new Exception("Η λήψη κόπηκε: " + file.length() + " από " + expectedBytes + " bytes.");
+        }
+        // APKs are ZIP archives and must start with the local-file-header magic.
+        RandomAccessFile raf = new RandomAccessFile(file, "r");
+        try {
+            int b0 = raf.read(), b1 = raf.read(), b2 = raf.read(), b3 = raf.read();
+            if (b0 != 0x50 || b1 != 0x4B) {
+                throw new Exception("Το αρχείο δεν είναι APK (λήφθηκε σελίδα σφάλματος αντί για το πακέτο).");
+            }
+            if (!((b2 == 0x03 && b3 == 0x04) || (b2 == 0x05 && b3 == 0x06) || (b2 == 0x07 && b3 == 0x08))) {
+                throw new Exception("Το αρχείο APK είναι κατεστραμμένο.");
+            }
+        } finally { raf.close(); }
+
+        ZipFile zip = new ZipFile(file);
+        try {
+            ZipEntry manifest = zip.getEntry("AndroidManifest.xml");
+            ZipEntry dex = zip.getEntry("classes.dex");
+            if (manifest == null) throw new Exception("Το πακέτο δεν περιέχει AndroidManifest.xml — δεν είναι έγκυρο APK.");
+            if (dex == null) throw new Exception("Το πακέτο δεν περιέχει κώδικα (classes.dex).");
+        } finally { zip.close(); }
+
+        // Ask the platform itself whether it can read the package.
+        android.content.pm.PackageManager pm = getContext().getPackageManager();
+        android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(file.getAbsolutePath(), 0);
+        if (info == null) {
+            throw new Exception("Το Android δεν μπορεί να διαβάσει το πακέτο. Ίσως απαιτεί νεότερη έκδοση Android.");
+        }
+        String own = getContext().getPackageName();
+        if (info.packageName != null && !info.packageName.equals(own)) {
+            throw new Exception("Το πακέτο αφορά άλλη εφαρμογή (" + info.packageName + ") και δεν μπορεί να ενημερώσει το Orbit.");
+        }
+        // A testOnly APK is refused by the system installer with the very
+        // unhelpful "problem parsing the package" message.
+        if (info.applicationInfo != null
+                && (info.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_TEST_ONLY) != 0) {
+            throw new Exception("Το APK είναι σημασμένο ως testOnly και το Android αρνείται την εγκατάσταση. Χρειάζεται κανονικό build.");
+        }
+        // Minimum SDK mismatch is the other classic cause of a parse failure.
+        int minSdk = 0;
+        if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
+        if (minSdk > Build.VERSION.SDK_INT) {
+            throw new Exception("Η ενημέρωση απαιτεί Android " + minSdk + " αλλά η συσκευή έχει " + Build.VERSION.SDK_INT + ".");
+        }
+        // An unsigned APK also fails to parse on modern Android.
+        android.content.pm.PackageInfo signed = pm.getPackageArchiveInfo(
+            file.getAbsolutePath(), android.content.pm.PackageManager.GET_SIGNATURES);
+        if (signed == null || signed.signatures == null || signed.signatures.length == 0) {
+            throw new Exception("Το APK δεν έχει έγκυρη υπογραφή. Το Android δεν το εγκαθιστά.");
+        }
+        return info.versionName == null ? "" : info.versionName;
     }
 
     private File targetFile(String filename) {
@@ -190,14 +258,20 @@ public class OrbitUpdaterPlugin extends Plugin {
                         }
                     }
                     output.flush();
+                    output.getFD().sync();
                     output.close();
                     output = null;
+
+                    // Never offer a file the installer cannot parse.
+                    String apkVersion = validateApk(dest, total);
                     lastApk = dest;
 
                     JSObject done = new JSObject();
                     done.put("path", dest.getAbsolutePath());
                     done.put("received", received);
                     done.put("total", total > 0 ? total : received);
+                    done.put("verified", true);
+                    done.put("apkVersion", apkVersion);
                     notifyListeners("complete", done);
                     notifyProgress("Η ενημέρωση Orbit είναι έτοιμη", "Πάτα για εγκατάσταση", received, total, true);
                     running = false;
@@ -207,6 +281,9 @@ public class OrbitUpdaterPlugin extends Plugin {
                     if (output != null) { try { output.close(); } catch (Exception ignored) { } }
                     dest.delete();
                     notificationManager().cancel(NOTIFICATION_ID);
+                    // A corrupt/partial file must never linger and be offered later.
+                    try { if (dest.exists()) dest.delete(); } catch (Exception ignored) { }
+                    lastApk = null;
                     JSObject error = new JSObject();
                     error.put("message", ex.getMessage() == null ? "Σφάλμα λήψης." : ex.getMessage());
                     notifyListeners("failed", error);
@@ -238,6 +315,8 @@ public class OrbitUpdaterPlugin extends Plugin {
             return;
         }
         try {
+            // Re-validate: storage could have changed since the download.
+            validateApk(lastApk, lastApk.length());
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".orbitupdater", lastApk);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");

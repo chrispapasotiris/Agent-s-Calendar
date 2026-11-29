@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createBackup, serializeBackup, parseBackup, backupFilename, BACKUP_KIND } from '../releases/1.2.0/backup.js';
-import { CalendarStore, MAX_SNAPSHOTS } from '../releases/1.2.0/storage.js';
-import { normalizeSettings } from '../releases/1.2.0/core.js';
-
 const root = process.cwd();
-const rel = join(root, 'releases', '1.2.0');
+// Always test the newest release so these do not need editing on every bump.
+const versions = JSON.parse(await readFile(join(root, 'versions.json'), 'utf8'));
+const LATEST = versions.latest;
+const rel = join(root, 'releases', LATEST);
+const { createBackup, serializeBackup, parseBackup, backupFilename, BACKUP_KIND } = await import(`../releases/${LATEST}/backup.js`);
+const { CalendarStore, MAX_SNAPSHOTS } = await import(`../releases/${LATEST}/storage.js`);
+const { normalizeSettings } = await import(`../releases/${LATEST}/core.js`);
 
 function ev(id, title = 'Δοκιμή') {
   return { id, title, start: '2026-05-01T10:00', end: '2026-05-01T11:00', category: 'personal' };
@@ -15,16 +17,16 @@ function ev(id, title = 'Δοκιμή') {
 const snapshot = (events = [ev('a'), ev('b')]) => ({ schemaVersion: 1, events, settings: normalizeSettings() });
 
 test('backup document carries a checksum, counts and app version', async () => {
-  const doc = await createBackup(snapshot(), { appVersion: '1.2.0', reason: 'manual' });
+  const doc = await createBackup(snapshot(), { appVersion: LATEST, reason: 'manual' });
   assert.equal(doc.kind, BACKUP_KIND);
   assert.match(doc.checksum, /^sha256-[0-9a-f]{64}$/);
   assert.equal(doc.counts.events, 2);
-  assert.equal(doc.appVersion, '1.2.0');
+  assert.equal(doc.appVersion, LATEST);
   assert.ok(!Number.isNaN(Date.parse(doc.exportedAt)));
 });
 
 test('a valid backup round-trips and reports verified', async () => {
-  const text = serializeBackup(await createBackup(snapshot(), { appVersion: '1.2.0' }));
+  const text = serializeBackup(await createBackup(snapshot(), { appVersion: LATEST }));
   const info = await parseBackup(text);
   assert.equal(info.verified, true);
   assert.equal(info.legacy, false);
@@ -33,13 +35,13 @@ test('a valid backup round-trips and reports verified', async () => {
 });
 
 test('tampering with a backup is detected by the checksum', async () => {
-  const doc = await createBackup(snapshot(), { appVersion: '1.2.0' });
+  const doc = await createBackup(snapshot(), { appVersion: LATEST });
   doc.events[0].title = 'Αλλοιώθηκε';
   await assert.rejects(() => parseBackup(JSON.stringify(doc)), /checksum δεν ταιριάζει/);
 });
 
 test('a mismatched event count header is rejected', async () => {
-  const doc = await createBackup(snapshot(), { appVersion: '1.2.0' });
+  const doc = await createBackup(snapshot(), { appVersion: LATEST });
   doc.counts.events = 99;
   await assert.rejects(() => parseBackup(JSON.stringify(doc)), /αριθμός γεγονότων/);
 });

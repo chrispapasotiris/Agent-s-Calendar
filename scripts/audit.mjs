@@ -83,6 +83,12 @@ check('Each channel can only fetch its own release assets', /CHANNEL === 'dev' \
 const swList = JSON.parse((sw.match(/const RELEASE_FILES = (\[[\s\S]*?\]);/)||[,'[]'])[1].replace(/'/g,'"'));
 const latestFiles = manifest.releases.find(r=>r.version===latest).files;
 check('Service worker precaches every file of the latest release', latestFiles.every(f=>swList.includes(f)), latestFiles.filter(f=>!swList.includes(f)).join(', '));
+check('Android APK is validated before the system installer sees it', /private String validateApk\(/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')) && /getPackageArchiveInfo/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')) && /FLAG_TEST_ONLY/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')));
+check('Android updater accepts both release channels', /releases\/download\/dev-/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')));
+check('Install permission is explained before the system warning', /function explainInstallPermission/.test(updApp) && /Η άδεια δίνεται μία φορά/.test(updApp));
+check('Feedback never leaks event content', !/events:/.test(await read(join(dir,'feedback.js'))) && /Ποτέ/.test(updApp) && /function buildDiagnostics/.test(await read(join(dir,'feedback.js'))));
+check('Feedback transport is honest about not being wired yet', /sent: false, reason: 'not-configured'/.test(await read(join(dir,'feedback.js'))) && /Η αποστολή δεν είναι ενεργή ακόμη/.test(updApp));
+check('Developer roadmap is present and sanitized', /function openRoadmap/.test(updApp) && /function normalizeRoadmap/.test(await read(join(dir,'feedback.js'))));
 check('A noncommercial license is shipped', (await read('LICENSE')).includes('PolyForm Noncommercial License 1.0.0') && /Required Notice:/.test(await read('LICENSE')));
 
 let fail = 0;
