@@ -129,6 +129,14 @@ check('Android pins the repo and re-checks every redirect hop', /expectedRepo\(\
 const sdkYmls = await Promise.all(['native.yml','dev.yml'].map(f=>read(join('.github/workflows',f))));
 check('Android SDK setup does not depend on hardcoded runner paths', sdkYmls.every(y=>/android-actions\/setup-android@v4/.test(y)) && sdkYmls.every(y=>!/usr\/local\/lib\/android\/sdk/.test(y)));
 
+const signSteps = await Promise.all(['native.yml','dev.yml'].map(f=>read(join('.github/workflows',f))));
+check('Missing signing secrets fail early and name the repo', signSteps.every(y=>/Λείπουν ή είναι κενά τα secrets/.test(y) && /\$GITHUB_REPOSITORY/.test(y) && /ΟΧΙ Variables/.test(y)));
+check('A decoded keystore is checked before Gradle sees it', signSteps.every(y=>/! -s signing\/custom\.p12/.test(y)));
+
+const keyScript = await read('scripts/make-signing-key.mjs');
+check('A signing key can be made without Java, and never silently replaced', /openssl/.test(keyScript) && !/execFileSync\('keytool'/.test(keyScript) && /await access\(p12\)/.test(keyScript) && /'-name', 'orbit'/.test(keyScript) && /rm\(keyPem, \{ force: true \}\)/.test(keyScript));
+check('Key generation writes outside the repo with restrictive permissions', /homedir\(\), 'orbit-keys'/.test(keyScript) && /chmod\(p12, 0o600\)/.test(keyScript) && /'-info'/.test(keyScript));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

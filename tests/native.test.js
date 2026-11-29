@@ -136,3 +136,24 @@ test('desktop wrapper is offline-first and downloads installers through a scoped
   const app = await read('releases/' + versions.latest + '/app.js');
   assert.match(app, /window\.orbitDesktop\?\.downloadInstaller/);
 });
+
+test('a signing key can be created without Java, outside the repo, and never overwritten', async () => {
+  const s = await read('scripts/make-signing-key.mjs');
+  assert.match(s, /openssl/);
+  assert.doesNotMatch(s, /execFileSync\('keytool'/);
+  assert.match(s, /homedir\(\), 'orbit-keys'/);
+  assert.match(s, /'rsa:4096'/);
+  assert.match(s, /'-storetype'|pkcs12/);
+  assert.match(s, /'-name', 'orbit'/);
+  // refuses to clobber an existing key
+  assert.match(s, /await access\(p12\)/);
+  assert.match(s, /process\.exit\(1\)/);
+  // validates the result and cleans up the plaintext key
+  assert.match(s, /'-info'/);
+  assert.match(s, /rm\(keyPem, \{ force: true \}\)/);
+  assert.match(s, /chmod\(p12, 0o600\)/);
+  assert.match(await read('package.json'), /"make-key"/);
+  const doc = await read('NATIVE.md');
+  assert.match(doc, /make-signing-key\.mjs/);
+  assert.match(doc, /openjdk-17-jre-headless/);
+});

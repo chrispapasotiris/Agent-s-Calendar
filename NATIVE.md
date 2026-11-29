@@ -153,24 +153,56 @@ cd android
 
 ### Φτιάξε το δικό σου κλειδί (μία φορά)
 
-Τρέξε στον υπολογιστή σου, όχι στο CI. Χρειάζεται Java (`keytool`).
+Τρέξε στον υπολογιστή σου, **όχι** στο CI. Έχεις δύο τρόπους — διάλεξε έναν.
+
+#### Τρόπος Α — αυτόματο script (δεν χρειάζεται Java) ✅ προτείνεται
 
 ```bash
-cd ~/orbit-keys    # φτιάξε τον φάκελο πρώτα: mkdir -p ~/orbit-keys
+cd ~/calendar
+node scripts/make-signing-key.mjs
+# ή: npm run make-key
+```
+
+Το script χρησιμοποιεί το `openssl` (υπάρχει σχεδόν παντού), φτιάχνει έγκυρο
+PKCS12 με alias `orbit`, RSA 4096, ισχύ 10000 ημερών, το ελέγχει ότι διαβάζεται,
+και γράφει **εκτός του repo**:
+
+```
+~/orbit-keys/orbit-release.p12   ← το κλειδί (κράτα το offline)
+~/orbit-keys/orbit-release.b64   ← αυτό πάει στο GitHub Secret
+```
+
+Αν δεν δώσεις κωδικό, φτιάχνει έναν δυνατό τυχαίο και **στον τυπώνει μία φορά** —
+βάλ' τον αμέσως σε password manager. Για να βάλεις δικό σου:
+
+```bash
+ORBIT_NEW_KEY_PASSWORD='ο-κωδικός-σου' node scripts/make-signing-key.mjs
+```
+
+Το script **δεν αντικαθιστά** υπάρχον κλειδί — αν βρει `orbit-release.p12` σταματά,
+γιατί η αλλαγή κλειδιού σπάει τις ενημερώσεις των ήδη εγκατεστημένων app.
+
+#### Τρόπος Β — keytool (χρειάζεται Java)
+
+Αν σου γράψει `Command 'keytool' not found`, δεν έχεις Java:
+
+```bash
+sudo apt install openjdk-17-jre-headless
+```
+
+Μετά:
+
+```bash
+mkdir -p ~/orbit-keys && cd ~/orbit-keys
 keytool -genkeypair -v \
   -keystore orbit-release.p12 -storetype PKCS12 \
   -alias orbit -keyalg RSA -keysize 4096 -validity 10000 \
   -dname "CN=Orbit Calendar, O=Orbit, C=GR"
+base64 -w0 orbit-release.p12 > orbit-release.b64
 ```
 
 Θα σου ζητήσει κωδικό. **Διάλεξε έναν δυνατό και κράτα τον** — χωρίς αυτόν δεν
 μπορείς να βγάλεις ποτέ ξανά ενημέρωση για την εγκατεστημένη εφαρμογή.
-
-Μετά μετέτρεψέ το σε base64 για το Secret:
-
-```bash
-base64 -w0 orbit-release.p12 > orbit-release.b64
-```
 
 ### Βάλε τα Secrets
 
@@ -179,7 +211,7 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 | Secret | Τιμή |
 | --- | --- |
 | `ORBIT_KEYSTORE_BASE64` | το περιεχόμενο του `orbit-release.b64` |
-| `ORBIT_KEYSTORE_PASSWORD` | ο κωδικός που έβαλες στο keytool |
+| `ORBIT_KEYSTORE_PASSWORD` | ο κωδικός του κλειδιού (τον τυπώνει το script αν δεν έβαλες δικό σου) |
 | `ORBIT_KEY_ALIAS` | `orbit` |
 | `ORBIT_KEY_PASSWORD` | ο ίδιος κωδικός (το PKCS12 χρησιμοποιεί έναν) |
 

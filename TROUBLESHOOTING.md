@@ -251,6 +251,27 @@ tag `native-*`. Μπορείς να καθαρίσεις το repo και να �
 αλλιώς αντικαθίσταται με το δικό σου, οπότε γίνεται άχρηστο. Δεν χρειάζεται να
 ξαναγράψεις το history.
 
+## `keytool: command not found`
+
+Το `keytool` έρχεται μαζί με τη Java, που δεν είναι εγκατεστημένη στον υπολογιστή
+σου. **Δεν τη χρειάζεσαι.** Το `openssl` φτιάχνει ακριβώς το ίδιο είδος κλειδιού
+(PKCS12) και υπάρχει ήδη:
+
+```bash
+cd ~/calendar
+npm run make-key
+```
+
+Σου γράφει τα δύο αρχεία (`~/orbit-keys/orbit-release.p12` και `.b64`), ελέγχει
+ότι το κλειδί διαβάζεται, και τυπώνει έτοιμα τα 4 Secrets που πρέπει να βάλεις.
+Αν δεν δώσεις κωδικό, φτιάχνει δυνατό τυχαίο και **στον δείχνει μία φορά** —
+βάλ' τον αμέσως σε password manager.
+
+Το script γράφει **εκτός του repo** και αρνείται να αντικαταστήσει υπάρχον κλειδί.
+
+Αν προτιμάς το keytool: `sudo apt install openjdk-17-jre-headless` και μετά την
+εντολή του `NATIVE.md` (Τρόπος Β).
+
 ## CI: το Android APK αποτυγχάνει στα ~15 δευτερόλεπτα
 
 Αν τα desktop jobs περνούν και μόνο το **Android APK** κόκκινο σε λίγα
@@ -293,3 +314,49 @@ hardcoded μονοπάτι του runner image:
 | Sync web assets | λείπει config (π.χ. `ORBIT_DEV_REPO` στο dev) |
 | Use a stable signing key | λείπουν τα `ORBIT_KEYSTORE_*` secrets |
 | Build debug APK | σφάλμα Gradle/κώδικα |
+
+## CI: «Δεν βρέθηκε κλειδί υπογραφής» — τα secrets είναι κενά
+
+Αν το log δείχνει:
+
+```
+env:
+  ORBIT_KEYSTORE_BASE64:
+  ORBIT_KEYSTORE_PASSWORD:
+  ORBIT_KEY_ALIAS:
+  ORBIT_KEY_PASSWORD:
+```
+
+δηλαδή **κενά** δίπλα σε κάθε όνομα, τότε το GitHub **δεν βρίσκει** αυτά τα
+secrets στο repo που τρέχει το build. Δεν φταίει το keystore ούτε ο κώδικας.
+
+Οι τρεις συνήθεις αιτίες:
+
+1. **Μπήκαν σε άλλο repo.** Το stable build τρέχει στο **δημόσιο**
+   `Agent-s-Calendar`. Αν τα έβαλες στο ιδιωτικό `Dev-s-Calendar`, δεν τα βλέπει.
+   Χρειάζονται **και στα δύο** αν θέλεις να χτίζεις και τα δύο κανάλια.
+2. **Μπήκαν ως Variables αντί για Secrets.** Στο Settings → Secrets and
+   variables → Actions υπάρχουν **δύο tabs**. Τα `ORBIT_KEYSTORE_*` πρέπει να
+   μπουν στο tab **Secrets**. (Μόνο το `ORBIT_DEV_REPO` είναι Variable.)
+3. **Τυπογραφικό στο όνομα.** Πρέπει να είναι ακριβώς:
+   `ORBIT_KEYSTORE_BASE64`, `ORBIT_KEYSTORE_PASSWORD`, `ORBIT_KEY_ALIAS`,
+   `ORBIT_KEY_PASSWORD`.
+
+**Πού μπαίνουν ανά κανάλι:**
+
+| Όνομα | Είδος | Δημόσιο repo (stable) | Ιδιωτικό repo (dev) |
+|---|---|---|---|
+| `ORBIT_KEYSTORE_BASE64` | Secret | ✅ | ✅ |
+| `ORBIT_KEYSTORE_PASSWORD` | Secret | ✅ | ✅ |
+| `ORBIT_KEY_ALIAS` | Secret | ✅ | ✅ |
+| `ORBIT_KEY_PASSWORD` | Secret | ✅ | ✅ |
+| `ORBIT_DEV_REPO` | **Variable** | ✅ | — |
+| `ORBIT_DEV_REPO_TOKEN` | Secret | ✅ | — |
+
+Τα `ORBIT_DEV_REPO*` χρειάζονται μόνο στο δημόσιο, γιατί από εκεί τρέχει το dev
+workflow για να δημοσιεύσει στο ιδιωτικό.
+
+**Έλεγχος πριν το build:** το βήμα πλέον σταματά αμέσως και τυπώνει ποια λείπουν
+και σε ποιο repo πρέπει να μπουν, αντί να προχωρά και να αποτυγχάνει αργότερα.
+Ελέγχει επίσης ότι το base64 έδωσε πραγματικό αρχείο — αν αντιγράψεις το base64
+με κενά ή κομμένο, το πιάνει εκεί.

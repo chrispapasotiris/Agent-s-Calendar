@@ -11,7 +11,8 @@
     "release": "node scripts/new-release.mjs",
     "integrity": "node scripts/refresh-integrity.mjs",
     "keys": "node scripts/find-keystores.mjs",
-    "keys:fix": "node scripts/find-keystores.mjs --fix"
+    "keys:fix": "node scripts/find-keystores.mjs --fix",
+    "make-key": "node scripts/make-signing-key.mjs"
   },
   "engines": {
     "node": ">=20"

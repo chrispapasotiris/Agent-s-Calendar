@@ -125,11 +125,32 @@ jobs:
           ORBIT_KEY_ALIAS: ${{ secrets.ORBIT_KEY_ALIAS }}
           ORBIT_KEY_PASSWORD: ${{ secrets.ORBIT_KEY_PASSWORD }}
         run: |
-          if [ -n "$ORBIT_KEYSTORE_BASE64" ]; then
-            mkdir -p signing
-            printf '%s' "$ORBIT_KEYSTORE_BASE64" | base64 -d > signing/custom.p12
-            export ORBIT_KEYSTORE_FILE="$PWD/signing/custom.p12"
+          # Έλεγχος ΝΩΡΙΣ, με σαφή οδηγία. Κενό env σημαίνει ότι το secret δεν
+          # υπάρχει σε ΑΥΤΟ το repo (ή μπήκε ως Variable αντί για Secret).
+          MISSING=""
+          for V in ORBIT_KEYSTORE_BASE64 ORBIT_KEYSTORE_PASSWORD ORBIT_KEY_ALIAS; do
+            if [ -z "${!V}" ]; then MISSING="$MISSING $V"; fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "✖ Λείπουν ή είναι κενά τα secrets:$MISSING" >&2
+            echo "" >&2
+            echo "Πρέπει να μπουν στο repo που τρέχει αυτό το build:" >&2
+            echo "  $GITHUB_REPOSITORY" >&2
+            echo "Settings → Secrets and variables → Actions → tab *Secrets* (ΟΧΙ Variables)" >&2
+            echo "" >&2
+            echo "Χρειάζονται: ORBIT_KEYSTORE_BASE64, ORBIT_KEYSTORE_PASSWORD," >&2
+            echo "            ORBIT_KEY_ALIAS, ORBIT_KEY_PASSWORD" >&2
+            echo "Οδηγίες για να φτιάξεις το κλειδί: NATIVE.md" >&2
+            exit 1
           fi
+          mkdir -p signing
+          printf '%s' "$ORBIT_KEYSTORE_BASE64" | base64 -d > signing/custom.p12
+          # Επιβεβαίωσε ότι το base64 έδωσε πραγματικό keystore, όχι σκουπίδια.
+          if [ ! -s signing/custom.p12 ]; then
+            echo "✖ Το ORBIT_KEYSTORE_BASE64 δεν έδωσε έγκυρο αρχείο. Αντιγράψε ολόκληρο το base64, χωρίς κενά/νέες γραμμές." >&2
+            exit 1
+          fi
+          export ORBIT_KEYSTORE_FILE="$PWD/signing/custom.p12"
           node sign-android.mjs
       - name: Build debug APK
         run: |
