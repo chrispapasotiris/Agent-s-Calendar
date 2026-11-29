@@ -33,48 +33,8 @@ jobs:
       - name: Check dev publishing config before building
         env:
           GH_TOKEN: ${{ secrets.ORBIT_DEV_REPO_TOKEN }}
-          DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
-        run: |
-          set -uo pipefail
-          FAIL=0
-          if [ -z "$DEV_REPO" ]; then
-            echo "✖ Λείπει το VARIABLE ORBIT_DEV_REPO (της μορφής owner/repo)." >&2
-            FAIL=1
-          fi
-          if [ -z "$GH_TOKEN" ]; then
-            echo "✖ Λείπει το SECRET ORBIT_DEV_REPO_TOKEN." >&2
-            FAIL=1
-          fi
-          if [ "$FAIL" -ne 0 ]; then
-            {
-              echo ""
-              echo "Και τα δύο μπαίνουν στο ΔΗΜΟΣΙΟ repo: $GITHUB_REPOSITORY"
-              echo "  Settings → Secrets and variables → Actions"
-              echo "    tab Variables → ORBIT_DEV_REPO       = owner/repo (το ιδιωτικό σου repo)"
-              echo "    tab Secrets   → ORBIT_DEV_REPO_TOKEN = fine-grained PAT"
-              echo ""
-              echo "Το PAT: GitHub → Settings → Developer settings → Personal access"
-              echo "tokens → Fine-grained tokens → Generate new token"
-              echo "  Resource owner: ο λογαριασμός σου"
-              echo "  Repository access: Only select repositories → Dev-s-Calendar"
-              echo "  Permissions → Repository → Contents: Read and write"
-              echo ""
-              echo "Οδηγίες βήμα-βήμα: DEV-CHANNEL.md"
-            } >&2
-            exit 1
-          fi
-          # Το token πρέπει όντως να βλέπει το ιδιωτικό repo, και το repo να είναι private.
-          PRIVATE=$(gh api "repos/$DEV_REPO" --jq .private 2>/dev/null) || {
-            echo "✖ Το token δεν έχει πρόσβαση στο $DEV_REPO (ή το repo δεν υπάρχει)." >&2
-            echo "  Έλεγξε: Repository access → Only select repositories → Dev-s-Calendar" >&2
-            echo "         Permissions → Contents: Read and write" >&2
-            exit 1
-          }
-          if [ "$PRIVATE" != "true" ]; then
-            echo "✖ Το $DEV_REPO ΔΕΝ είναι private. Σταματάω πριν χτίσω οτιδήποτε." >&2
-            exit 1
-          fi
-          echo "✔ Dev publishing config OK — το $DEV_REPO είναι private και προσβάσιμο."
+          ORBIT_DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
+        run: node scripts/resolve-dev-repo.mjs
   desktop:
     name: Dev desktop ${{ matrix.os }}
     needs: verify
@@ -277,22 +237,14 @@ jobs:
       - name: Publish to the private dev repo
         env:
           GH_TOKEN: ${{ secrets.ORBIT_DEV_REPO_TOKEN }}
-          DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
+          ORBIT_DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ -z "$DEV_REPO" ]; then
-            echo "✖ Λείπει το variable ORBIT_DEV_REPO (π.χ. owner/Dev-s-Calendar)." >&2; exit 1
-          fi
-          if [ -z "$GH_TOKEN" ]; then
-            echo "✖ Λείπει το secret ORBIT_DEV_REPO_TOKEN (Contents: Read and write στο ιδιωτικό repo)." >&2; exit 1
-          fi
+          # Δέχεται και σκέτο όνομα repo· ελέγχει πρόσβαση, private και εγγραφή,
+          # και τυπώνει το ΠΡΑΓΜΑΤΙΚΟ σφάλμα του API αν κάτι πάει στραβά.
+          DEV_REPO=$(node scripts/resolve-dev-repo.mjs)
           cp versions-dev.json artifacts/versions-dev.json
-          # Επιβεβαίωσε ότι το repo είναι όντως ιδιωτικό πριν ανεβάσεις κάτι.
-          PRIVATE=$(gh api "repos/$DEV_REPO" --jq .private)
-          if [ "$PRIVATE" != "true" ]; then
-            echo "✖ Το $DEV_REPO ΔΕΝ είναι private. Σταματάω για να μη δημοσιευτούν dev builds." >&2; exit 1
-          fi
           gh release create "$TAG" --repo "$DEV_REPO" --prerelease --latest=false \
             --title "Orbit Dev ${TAG#dev-}" \
             --notes "Δοκιμαστική έκδοση (dev). Ιδιωτικό κανάλι — μόνο για τον developer." \

@@ -48,7 +48,7 @@ Settings → Secrets and variables → Actions:
 
 | Πού | Όνομα | Τιμή |
 |---|---|---|
-| **Variables** | `ORBIT_DEV_REPO` | το ιδιωτικό repo σου, ως `owner/repo` |
+| **Variables** | `ORBIT_DEV_REPO` | `Dev-s-Calendar` (σκέτο όνομα) ή `owner/repo` |
 | **Secrets** | `ORBIT_DEV_REPO_TOKEN` | το token που μόλις έφτιαξες |
 
 ⚠️ **Το `ORBIT_DEV_REPO` είναι Variable, το `ORBIT_DEV_REPO_TOKEN` είναι Secret.**
@@ -76,6 +76,20 @@ shell history, δεν γράφεται σε αρχείο) και σου λέει
 - αν έχει **εγγραφή** (read-only → το CI δεν μπορεί να ανεβάσει)
 
 Στέλνει το token **μόνο** στο `api.github.com`, πουθενά αλλού.
+
+### Μπορείς να βάλεις σκέτο το όνομα του repo
+
+Το `ORBIT_DEV_REPO` δέχεται **και τα δύο**:
+
+- `Dev-s-Calendar` → ο owner παίρνεται αυτόματα από το repo που τρέχει το build
+- `owner/Dev-s-Calendar` → χρησιμοποιείται ακριβώς όπως το έβαλες
+
+Αν κάτι αποτύχει, το CI τυπώνει πλέον το **πραγματικό** μήνυμα του GitHub API
+(status + message), όχι ένα γενικό «δεν έχει πρόσβαση». Παλιά το stderr
+καταπινόταν με `2>/dev/null`, που έκανε τη διάγνωση αδύνατη — αυτό αφαιρέθηκε.
+
+Σε 404 δείχνει και ποια repos βλέπει όντως το token, για να ξεχωρίσεις
+«λάθος όνομα» από «λάθος δικαιώματα».
 
 ### Το 404 σημαίνει «δεν το βλέπει αυτό το όνομα»
 

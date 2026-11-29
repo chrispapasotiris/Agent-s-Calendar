@@ -87,7 +87,7 @@ check('Destructive writes always take a safety snapshot', /snapshotReason: 'befo
 check('Dev channel is a separate app with separate data', /app\.orbit\.calendar\.dev/.test(await read('native/apply-channel.mjs')) && /app\.setPath\('userData'/.test(await read('native/desktop/main.cjs')));
 const devYml = await read('.github/workflows/dev.yml');
 check('Dev builds are prereleases and stable stays the public Latest', /--prerelease/.test(devYml) && /--latest=false/.test(devYml) && /make_latest: true/.test(await read('.github/workflows/native.yml')));
-check('Dev builds publish only to a separate PRIVATE repo', /ORBIT_DEV_REPO/.test(devYml) && /secrets\.ORBIT_DEV_REPO_TOKEN/.test(devYml) && /--jq \.private/.test(devYml) && !/softprops\/action-gh-release/.test(devYml));
+check('Dev builds publish only to a separate PRIVATE repo', /ORBIT_DEV_REPO/.test(devYml) && /secrets\.ORBIT_DEV_REPO_TOKEN/.test(devYml) && /resolve-dev-repo\.mjs/.test(devYml) && !/softprops\/action-gh-release/.test(devYml));
 check('Only the owner can run dev builds', (devYml.match(/github\.actor == github\.repository_owner/g)||[]).length >= 2);
 check('The public repo gets no write access from the dev workflow', /permissions:\s*\n\s*contents: read/.test(devYml));
 check('Dev repo access needs a token and never ships one in the bundle', /usesPrivateDevRepo/.test(await read(join(dir,'app.js'))) && /Contents: Read-only/.test(await read(join(dir,'app.js'))) && /TOKEN_KEY = 'orbit\.dev\.token\.v1'/.test(await read(join(dir,'dev-repo.js'))));
@@ -180,12 +180,16 @@ check('Release jobs download only installer artifacts, not every artifact', /pat
 const devYmlText = await read('.github/workflows/dev.yml');
 const devVerify = devYmlText.slice(devYmlText.indexOf('\n  verify:'), devYmlText.indexOf('\n  desktop:'));
 check('Dev builds refuse to start without publishing config', /Check dev publishing config before building/.test(devVerify) && /ORBIT_DEV_REPO_TOKEN/.test(devVerify) && /ORBIT_DEV_REPO/.test(devVerify));
-check('The dev token and private-repo check happen before building, not after', /--jq \.private/.test(devVerify) && /Fine-grained tokens/.test(devVerify) && devYmlText.indexOf('Check dev publishing config') < devYmlText.indexOf('\n  desktop:'));
+check('The dev token and private-repo check happen before building, not after', /resolve-dev-repo\.mjs/.test(devVerify) && devYmlText.indexOf('Check dev publishing config') < devYmlText.indexOf('\n  desktop:'));
 
 const tokenCheck = await read('scripts/check-dev-token.mjs');
 check('The dev token diagnostic never leaks or persists the token', /_writeToOutput/.test(tokenCheck) && !/writeFile|appendFile|localStorage/.test(tokenCheck) && !(tokenCheck.match(/console\.(log|error)\([^\n]*/g)||[]).some(l=>/\$\{token\}|\+\s*token\b/.test(l)));
 
 check('The dev token diagnostic never invents a repo name; the user supplies it', !/Dev-s-Calendar/.test(tokenCheck) && !/Agent-s-Calendar/.test(tokenCheck) && /Ποιο ιδιωτικό repo να ελέγξω/.test(tokenCheck) && /\/user\/repos\?per_page=100/.test(tokenCheck));
+
+const devResolve = await read('scripts/resolve-dev-repo.mjs');
+check('The dev repo may be given as a bare name; the owner is taken from the running repo', /raw\.includes\('\/'\)/.test(devResolve) && /currentRepo\.split\('\/'\)\[0\]/.test(devResolve));
+check('CI never swallows the GitHub API error when checking dev access', /body\.message/.test(devResolve) && !/--jq \.private 2>\/dev\/null/.test(await read('.github/workflows/dev.yml')));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

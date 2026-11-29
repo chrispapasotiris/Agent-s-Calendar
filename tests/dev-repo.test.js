@@ -122,8 +122,11 @@ test('a stable build can never reach the private dev feed', async () => {
 test('dev CI publishes only to a private repo and only for the owner', async () => {
   const yml = await read('.github/workflows/dev.yml');
   assert.match(yml, /secrets\.ORBIT_DEV_REPO_TOKEN/);
-  assert.match(yml, /--jq \.private/);
-  assert.match(yml, /ΔΕΝ είναι private/);
+  // Ο έλεγχος private/access έγινε σε script, ώστε να φαίνεται το πραγματικό API error.
+  assert.match(yml, /resolve-dev-repo\.mjs/);
+  const resolver = await read('scripts/resolve-dev-repo.mjs');
+  assert.match(resolver, /ΔΕΝ είναι private/);
+  assert.match(resolver, /body\.private/);
   assert.doesNotMatch(yml, /softprops\/action-gh-release/, 'dev must not publish to the public repo');
   assert.ok((yml.match(/github\.actor == github\.repository_owner/g) || []).length >= 2);
   assert.match(yml, /permissions:\s*\n\s*contents: read/);
@@ -146,10 +149,11 @@ test('dev publishing config is verified before any build runs', async () => {
   assert.match(verify, /Check dev publishing config before building/);
   assert.match(verify, /ORBIT_DEV_REPO_TOKEN/);
   assert.match(verify, /ORBIT_DEV_REPO/);
-  assert.match(verify, /Fine-grained tokens/);
-  assert.match(verify, /Contents: Read and write/);
-  assert.match(verify, /--jq \.private/);
-  assert.match(verify, /ΔΕΝ είναι private/);
+  assert.match(verify, /run: node scripts\/resolve-dev-repo\.mjs/);
+  const resolver = await readFile('scripts/resolve-dev-repo.mjs', 'utf8');
+  assert.match(resolver, /ΔΕΝ είναι private/);
+  assert.match(resolver, /READ-ONLY/);
+  assert.match(resolver, /body\.message/);
   // the guard must live in verify, so builds never start without it
   assert.ok(y.indexOf('Check dev publishing config') < y.indexOf('\n  desktop:'));
 });
@@ -190,4 +194,21 @@ test('the token diagnostic asks the user for the repo and never guesses a name',
   assert.match(s, /\/user\/repos\?per_page=100/);
   assert.match(s, /full_name/);
   assert.match(s, /Διάλεξε από τη λίστα/);
+});
+
+test('dev repo accepts a bare repo name and never hides the API error', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const s = await readFile('scripts/resolve-dev-repo.mjs', 'utf8');
+  assert.match(s, /if \(!raw\.includes\('\/'\)\)/);
+  assert.match(s, /currentRepo\.split\('\/'\)\[0\]/);
+  assert.match(s, /body\.message/);              // real API message, not a guess
+  assert.match(s, /res\.status/);
+  assert.match(s, /user\/repos\?per_page=100/);   // shows what the token can see
+  assert.match(s, /private/);
+  assert.match(s, /READ-ONLY/);
+  const y = await readFile('.github/workflows/dev.yml', 'utf8');
+  assert.match(y, /run: node scripts\/resolve-dev-repo\.mjs/);
+  assert.match(y, /DEV_REPO=\$\(node scripts\/resolve-dev-repo\.mjs\)/);
+  // the old stderr-swallowing check must be gone
+  assert.doesNotMatch(y, /--jq \.private 2>\/dev\/null/);
 });

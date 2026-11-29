@@ -164,7 +164,12 @@ test('dev workflow publishes prereleases only and never becomes Latest', async (
   assert.match(dev, /--prerelease/);
   assert.match(dev, /--latest=false/);
   assert.match(dev, /ORBIT_DEV_REPO/);
-  assert.match(dev, /--jq \.private/, 'must verify the target repo really is private');
+  // Ο έλεγχος ότι είναι private γίνεται στο resolve-dev-repo.mjs, που δείχνει
+  // και το πραγματικό σφάλμα του API αντί να το κρύβει.
+  assert.match(dev, /resolve-dev-repo\.mjs/, 'must verify the target repo really is private');
+  const resolver = await readFile(join(root, 'scripts', 'resolve-dev-repo.mjs'), 'utf8');
+  assert.match(resolver, /body\.private/, 'resolver must check private');
+  assert.match(resolver, /ΔΕΝ είναι private/);
   assert.doesNotMatch(dev, /softprops\/action-gh-release/, 'must not publish to the public repo');
   const stable = await readFile(join(root, '.github', 'workflows', 'native.yml'), 'utf8');
   assert.match(stable, /prerelease: false/);
