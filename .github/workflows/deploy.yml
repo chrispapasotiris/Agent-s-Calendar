@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js tests/backup.test.js tests/feedback.test.js tests/boot.test.js tests/sync-ux.test.js
+      - run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js tests/backup.test.js tests/feedback.test.js tests/boot.test.js tests/sync-ux.test.js tests/dev-repo.test.js
       - run: node scripts/audit.mjs
   deploy:
     needs: test
@@ -27,6 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      # Stage ONLY the public site. Uploading '.' used to publish the whole repo,
+      # including the Android signing keystore.
+      - run: node scripts/stage-site.mjs
       - uses: actions/configure-pages@v6
       # Ένα run κρατάει τα artifacts ΟΛΩΝ των attempts. Αν το όνομα είναι σταθερό
       # ("github-pages"), ένα re-run δημιουργεί 2ο artifact με το ίδιο όνομα και το
@@ -35,7 +40,7 @@ jobs:
       # (upstream: actions/deploy-pages#338)
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: '.'
+          path: '_site'
           name: github-pages-${{ github.run_attempt }}
       - id: deployment
         uses: actions/deploy-pages@v5

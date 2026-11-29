@@ -29,6 +29,21 @@ function isReleaseAssetUrl(url) {
     return u.pathname.startsWith(`/${repo}/releases/download/${prefix}`);
   } catch { return false; }
 }
+/** Private dev repo assets are only reachable through the authenticated API. */
+function isDevApiAssetUrl(url) {
+  try {
+    const u = new URL(url);
+    const devRepo = String(config.devRepo || '');
+    if (CHANNEL !== 'dev' || !devRepo) return false;
+    return u.protocol === 'https:' && u.hostname === 'api.github.com'
+      && new RegExp(`^/repos/${devRepo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/releases/assets/\\d+$`).test(u.pathname);
+  } catch { return false; }
+}
+/** Hosts GitHub redirects release bytes to. Never send the token here. */
+function isAssetCdnUrl(url) {
+  return /^https:\/\/objects\.githubusercontent\.com\//.test(url)
+    || /^https:\/\/release-assets\.githubusercontent\.com\//.test(url);
+}
 function safeFilename(name) {
   const base = path.basename(String(name || ''));
   // electron-builder names deb artifacts "amd64" (Debian convention) but AppImage "x86_64".
@@ -50,17 +65,26 @@ function safeExportName(name) {
   const base = path.basename(String(name || ''));
   return /^[A-Za-z0-9._-]{1,120}\.(json|ics|orbitsync|txt)$/.test(base) && !base.startsWith('.') ? base : null;
 }
-function downloadToFile(url, dest, onProgress, redirects = 0) {
+function downloadToFile(url, dest, onProgress, redirects = 0, token = '') {
   return new Promise((resolve, reject) => {
     if (redirects > 5) return reject(new Error('Too many redirects'));
-    https.get(url, { headers: { 'User-Agent': 'Orbit-Calendar-Updater' } }, res => {
+    const headers = { 'User-Agent': 'Orbit-Calendar-Updater' };
+    // The token goes ONLY to api.github.com. GitHub answers with a redirect to a
+    // pre-signed CDN URL; forwarding the credential there would leak it.
+    if (token && isDevApiAssetUrl(url)) {
+      headers.Authorization = `Bearer ${token}`;
+      headers.Accept = 'application/octet-stream';
+    }
+    https.get(url, { headers }, res => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         const next = new URL(res.headers.location, url).href;
-        if (!isReleaseAssetUrl(next) && !/^https:\/\/objects\.githubusercontent\.com\//.test(next) && !/^https:\/\/release-assets\.githubusercontent\.com\//.test(next)) {
+        if (!isReleaseAssetUrl(next) && !isDevApiAssetUrl(next) && !isAssetCdnUrl(next)) {
           return reject(new Error('Redirected outside GitHub Release assets'));
         }
-        return downloadToFile(next, dest, onProgress, redirects + 1).then(resolve, reject);
+        // Drop the credential unless the next hop is still the API itself.
+        const nextToken = isDevApiAssetUrl(next) ? token : '';
+        return downloadToFile(next, dest, onProgress, redirects + 1, nextToken).then(resolve, reject);
       }
       if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
       const total = Number(res.headers['content-length']) || 0;
@@ -90,9 +114,13 @@ function downloadToFile(url, dest, onProgress, redirects = 0) {
   });
 }
 function installIpcHandlers() {
-  ipcMain.handle('orbit:download-installer', async (event, { url, filename }) => {
+  ipcMain.handle('orbit:download-installer', async (event, { url, filename, sha256, token }) => {
     const name = safeFilename(filename);
-    if (!name || !isReleaseAssetUrl(url)) throw new Error('Μη επιτρεπτό αρχείο ενημέρωσης.');
+    if (!name || !(isReleaseAssetUrl(url) || isDevApiAssetUrl(url))) throw new Error('Μη επιτρεπτό αρχείο ενημέρωσης.');
+    const devToken = isDevApiAssetUrl(url) ? String(token || '') : '';
+    if (isDevApiAssetUrl(url) && !devToken) throw new Error('Λείπει το token του ιδιωτικού dev repo. Βάλ\' το στις Ρυθμίσεις → Dev.');
+    const expected = String(sha256 || '').trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error('Λείπει το checksum της ενημέρωσης. Η εγκατάσταση ακυρώθηκε για ασφάλεια.');
     const dir = app.getPath('downloads');
     fs.mkdirSync(dir, { recursive: true });
     const dest = path.join(dir, name);
@@ -100,6 +128,14 @@ function installIpcHandlers() {
       if (!event.sender.isDestroyed()) event.sender.send('orbit:download-progress', { fraction, received, total, filename: name });
       // Live taskbar progress on Windows/Unity-style launchers.
       try { if (win && !win.isDestroyed()) win.setProgressBar(total > 0 ? Math.min(1, received / total) : -1); } catch {}
+    }, 0, devToken).then(saved => {
+      // Refuse a truncated or substituted installer before it is ever offered.
+      const actual = crypto.createHash('sha256').update(fs.readFileSync(saved)).digest('hex');
+      if (actual !== expected) {
+        try { fs.unlinkSync(saved); } catch {}
+        throw new Error('Το αρχείο ενημέρωσης δεν ταιριάζει με το checksum της έκδοσης. Η λήψη ακυρώθηκε για ασφάλεια.');
+      }
+      return saved;
     }).finally(() => { try { if (win && !win.isDestroyed()) win.setProgressBar(-1); } catch {} });
   });
   ipcMain.handle('orbit:cancel-download', async () => {

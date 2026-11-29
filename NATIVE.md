@@ -90,8 +90,16 @@ sudo apt install ./Orbit-Calendar-1.2.4-linux-amd64.deb
 { "pagesUrl": "https://<owner>.github.io/<repo>/", "repo": "<owner>/<repo>", "channel": "stable" }
 ```
 
-Στο dev build το `channel` είναι `"dev"`, οπότε η εφαρμογή διαβάζει το
-`dev-channel/versions-dev.json` αντί για το Pages manifest.
+Στο dev build το `channel` είναι `"dev"` και υπάρχει επιπλέον `devRepo`, π.χ.:
+
+```json
+{ "pagesUrl": "…", "repo": "<owner>/Agent-s-Calendar", "devRepo": "<owner>/Dev-s-Calendar", "channel": "dev" }
+```
+
+Οπότε η Dev εφαρμογή διαβάζει το `dev-channel/versions-dev.json` **από το
+ιδιωτικό repo**, μέσω του GitHub API με read-only token. Τα assets ιδιωτικού
+repo δεν κατεβαίνουν ανώνυμα. Δες το **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+Το stable δεν έχει `devRepo`, άρα δεν μπορεί να φτάσει το ιδιωτικό feed.
 
 Έτσι ο έλεγχος ενημερώσεων πάει στο GitHub Pages, πάντα μετά από ρητή συγκατάθεση. Η εγκατάσταση:
 
@@ -137,22 +145,59 @@ cd android
 Τα GitHub runners φτιάχνουν νέο debug keystore σε κάθε run, γι' αυτό το workflow τρέχει
 το `native/android/sign-android.mjs` και χρησιμοποιεί **σταθερό κλειδί**.
 
-Από προεπιλογή χρησιμοποιείται το `native/android/signing/orbit-update.p12` που υπάρχει στο repo
-(κωδικός `orbit-calendar`, alias `orbit`). Αυτό κάνει τις ενημερώσεις να δουλεύουν αμέσως,
-αλλά σημαίνει ότι όποιος έχει πρόσβαση στο repo μπορεί να υπογράψει APK που ενημερώνει την εφαρμογή σου.
+**Το κλειδί πρέπει να είναι δικό σου και να βρίσκεται ΜΟΝΟ σε GitHub Secrets.**
+Παλαιότερα υπήρχε ένα keystore μέσα στο repo με hardcoded κωδικό, και το Pages
+ανέβαζε όλο το repo — άρα κλειδί και κωδικός ήταν δημόσια. Οποιοσδήποτε μπορούσε
+να υπογράψει ψεύτικη «ενημέρωση» που το Android θα δεχόταν ως γνήσια.
+Αυτό αφαιρέθηκε: **δεν υπάρχει πλέον fallback κλειδί.** Χωρίς secrets το build σταματά.
 
-**Προτεινόμενο για ιδιωτική χρήση:** βάλε το δικό σου κλειδί στα GitHub Secrets:
+### Φτιάξε το δικό σου κλειδί (μία φορά)
+
+Τρέξε στον υπολογιστή σου, όχι στο CI. Χρειάζεται Java (`keytool`).
+
+```bash
+cd ~/orbit-keys    # φτιάξε τον φάκελο πρώτα: mkdir -p ~/orbit-keys
+keytool -genkeypair -v \
+  -keystore orbit-release.p12 -storetype PKCS12 \
+  -alias orbit -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=Orbit Calendar, O=Orbit, C=GR"
+```
+
+Θα σου ζητήσει κωδικό. **Διάλεξε έναν δυνατό και κράτα τον** — χωρίς αυτόν δεν
+μπορείς να βγάλεις ποτέ ξανά ενημέρωση για την εγκατεστημένη εφαρμογή.
+
+Μετά μετέτρεψέ το σε base64 για το Secret:
+
+```bash
+base64 -w0 orbit-release.p12 > orbit-release.b64
+```
+
+### Βάλε τα Secrets
+
+Repo → **Settings → Secrets and variables → Actions → New repository secret**:
 
 | Secret | Τιμή |
 | --- | --- |
-| `ORBIT_KEYSTORE_BASE64` | το δικό σου `.p12`/`.jks` σε base64 |
-| `ORBIT_KEYSTORE_PASSWORD` | ο κωδικός του keystore |
-| `ORBIT_KEY_ALIAS` | το alias του κλειδιού |
-| `ORBIT_KEY_PASSWORD` | ο κωδικός του κλειδιού |
+| `ORBIT_KEYSTORE_BASE64` | το περιεχόμενο του `orbit-release.b64` |
+| `ORBIT_KEYSTORE_PASSWORD` | ο κωδικός που έβαλες στο keytool |
+| `ORBIT_KEY_ALIAS` | `orbit` |
+| `ORBIT_KEY_PASSWORD` | ο ίδιος κωδικός (το PKCS12 χρησιμοποιεί έναν) |
 
-Αν υπάρχουν, το workflow τα χρησιμοποιεί αυτόματα αντί για το κλειδί του repo.
-**Προσοχή:** άλλαξε κλειδί μόνο μία φορά — μετά θα χρειαστεί απεγκατάσταση/εγκατάσταση,
-γιατί το Android δεν δέχεται ενημέρωση με διαφορετική υπογραφή.
+Μετά σβήσε τα τοπικά αντίγραφα από το Downloads/Downloads folder και κράτα το
+`.p12` **offline** (π.χ. σε USB), μαζί με τον κωδικό σε password manager.
+**Μην το βάλεις ποτέ στο repo** — το `.gitignore` μπλοκάρει πλέον το `signing/`.
+
+### Η μία εφάπαξ επανεγκατάσταση
+
+Το Android δεν δέχεται ενημέρωση με διαφορετική υπογραφή. Την **πρώτη** φορά που
+εγκαθιστάς build με το νέο κλειδί:
+
+1. Κάνε **Backup** μέσα από την εφαρμογή (Ρυθμίσεις → Backup) και κράτα το αρχείο.
+2. Απεγκατάστησε το παλιό Orbit.
+3. Εγκατάστησε το νέο APK.
+4. Εισήγαγε το backup.
+
+Μετά από αυτό, όλες οι ενημερώσεις γίνονται κανονικά μέσα από την εφαρμογή.
 
 ---
 
@@ -169,8 +214,10 @@ cd android
 | Εικονίδιο | `resources/` (μοβ) | `resources-dev/` (πορτοκαλί + DEV) |
 | Electron userData | `Orbit Calendar` | `Orbit Dev` |
 | Artifacts | `Orbit-Calendar-*` | `Orbit-Dev-*` |
+| Πού δημοσιεύεται | δημόσιο repo | **ξεχωριστό ΙΔΙΩΤΙΚΟ repo** (`Dev-s-Calendar`) |
 | GitHub Release | κανονικό, «Latest» | **prerelease**, ποτέ «Latest» |
-| Manifest ενημερώσεων | Pages `versions.json` | Release `dev-channel/versions-dev.json` |
+| Ποιος το βλέπει | όλοι | **μόνο ο developer** |
+| Manifest ενημερώσεων | Pages `versions.json` | ιδιωτικό `dev-channel/versions-dev.json` (API + token) |
 
 Επειδή διαφέρουν το `applicationId` (Android) και το `appId`/`productName`
 (Electron), οι δύο εφαρμογές **εγκαθίστανται δίπλα-δίπλα** και έχουν εντελώς
@@ -180,18 +227,26 @@ cd android
 ### Πώς βγάζεις dev build
 
 ```bash
-git tag dev-1.2.1
-git push origin dev-1.2.1
+git tag dev-1.2.6
+git push origin dev-1.2.6
 ```
 
 Το `dev.yml` τρέχει τα **ίδια** tests και audit (δεν παρακάμπτονται), εφαρμόζει
-το dev channel, χτίζει APK + installers, και ανεβάζει:
+το dev channel, χτίζει APK + installers, φτιάχνει `SHA256SUMS.txt`, και ανεβάζει
+**μόνο στο ιδιωτικό repo**:
 
-1. ένα prerelease `dev-1.2.1` με τα αρχεία, και
-2. το rolling `dev-channel` release που περιέχει μόνο το `versions-dev.json`.
+1. ένα prerelease `dev-<version>` με τα αρχεία + τα checksums, και
+2. το rolling `dev-channel` release με το `versions-dev.json`.
 
 Το dev app διαβάζει πάντα το (2), οπότε βρίσκει το τελευταίο dev build χωρίς να
 χρειάζεται να ξέρει το tag εκ των προτέρων.
+
+**Απαιτείται ρύθμιση** (μία φορά): το variable `ORBIT_DEV_REPO` και το secret
+`ORBIT_DEV_REPO_TOKEN` στο δημόσιο repo, plus ένα read-only token μέσα στη Dev
+εφαρμογή. Πλήρης οδηγός: **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+
+Το workflow τρέχει **μόνο για τον owner** και **ελέγχει ότι το target repo είναι
+όντως private** πριν ανεβάσει οτιδήποτε.
 
 ### Τοπικά
 

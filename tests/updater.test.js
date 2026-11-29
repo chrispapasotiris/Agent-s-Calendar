@@ -10,7 +10,7 @@ test('Android updates download inside the app, never by opening GitHub in a brow
   const app = await read(dir + 'app.js');
   assert.doesNotMatch(app, /window\.open\(url, '_blank'\)/);
   assert.match(app, /Capacitor\?\.Plugins\?\.OrbitUpdater/);
-  assert.match(app, /plugin\.download\(\{ url, filename: asset \}\)/);
+  assert.match(app, /plugin\.download\(\{ url, filename: asset, sha256, token: devToken \}\)/);
   assert.match(app, /plugin\.install\(\)/);
 });
 
@@ -103,9 +103,36 @@ test('CI signs every APK with the same key so updates can install over the old a
   const yml = await read('.github/workflows/native.yml');
   assert.match(yml, /node sign-android\.mjs/);
   assert.match(yml, /ORBIT_KEYSTORE_BASE64/);
-  const { stat } = await import('node:fs/promises');
-  const info = await stat(new URL('../native/android/signing/orbit-update.p12', import.meta.url));
-  assert.ok(info.size > 1000, 'sideloading keystore must exist');
+  // REGRESSION: a keystore used to be committed here with a hardcoded password,
+  // and the Pages deploy published the whole repo — so the signing key and its
+  // password were both public. The key must now come only from GitHub Secrets.
+  const { execSync } = await import('node:child_process');
+  const tracked = execSync('git ls-files', { encoding: 'utf8' }).split('\n');
+  assert.ok(!tracked.some(f => /\.(p12|pfx|jks|keystore)$/i.test(f)), 'no keystore may be committed');
+  assert.doesNotMatch(sign, /'orbit-calendar'/, 'no hardcoded keystore password');
+  assert.match(sign, /Δεν υπάρχει πλέον fallback/);
+});
+
+test('installers are hash-verified before the system installer sees them', async () => {
+  const app = await read(dir + 'app.js');
+  assert.match(app, /async function fetchAssetHash/);
+  // Missing checksums must abort, never silently install.
+  assert.match(app, /Η εγκατάσταση ακυρώθηκε για ασφάλεια/);
+  const plugin = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  assert.match(plugin, /sha256Of\(dest\)/);
+  assert.match(plugin, /Λείπει το checksum/);
+  const main = await read('native/desktop/main.cjs');
+  assert.match(main, /createHash\('sha256'\)\.update\(fs\.readFileSync\(saved\)\)/);
+  for (const wf of ['native.yml', 'dev.yml']) {
+    assert.match(await read(`.github/workflows/${wf}`), /make-checksums\.mjs artifacts/);
+  }
+});
+
+test('Android pins its own repo and validates every redirect hop', async () => {
+  const plugin = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  assert.match(plugin, /private String expectedRepo\(\)/);
+  assert.match(plugin, /isAllowedRedirect\(next\)/);
+  assert.match(plugin, /release-assets\.githubusercontent\.com/);
 });
 
 test('REGRESSION: deb artifacts are named amd64, AppImage x86_64 (apt rejected the wrong name)', async () => {

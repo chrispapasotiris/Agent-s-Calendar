@@ -160,9 +160,12 @@ test('release channels are isolated end to end', async () => {
 test('dev workflow publishes prereleases only and never becomes Latest', async () => {
   const dev = await readFile(join(root, '.github', 'workflows', 'dev.yml'), 'utf8');
   assert.match(dev, /- 'dev-\*'/);
-  assert.match(dev, /prerelease: true/);
-  assert.match(dev, /make_latest: false/);
-  assert.doesNotMatch(dev, /prerelease: false/);
+  // Dev now publishes with the gh CLI to a SEPARATE PRIVATE repo.
+  assert.match(dev, /--prerelease/);
+  assert.match(dev, /--latest=false/);
+  assert.match(dev, /ORBIT_DEV_REPO/);
+  assert.match(dev, /--jq \.private/, 'must verify the target repo really is private');
+  assert.doesNotMatch(dev, /softprops\/action-gh-release/, 'must not publish to the public repo');
   const stable = await readFile(join(root, '.github', 'workflows', 'native.yml'), 'utf8');
   assert.match(stable, /prerelease: false/);
   assert.match(stable, /make_latest: true/);

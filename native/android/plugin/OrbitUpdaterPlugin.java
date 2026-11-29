@@ -104,9 +104,49 @@ public class OrbitUpdaterPlugin extends Plugin {
 
     private boolean isAllowedUrl(String url) {
         if (url == null) return false;
-        if (!url.startsWith("https://github.com/")) return false;
-        // Both channels are legitimate; the app only ever asks for its own.
-        return url.contains("/releases/download/native-") || url.contains("/releases/download/dev-");
+        // Pin the exact repo, not just "some GitHub repo." Both channels are
+        // legitimate; the app only ever asks for its own.
+        String repo = expectedRepo();
+        if (repo == null || repo.isEmpty()) return false;
+        return url.startsWith("https://github.com/" + repo + "/releases/download/native-")
+            || url.startsWith("https://github.com/" + repo + "/releases/download/dev-");
+    }
+
+    /** GitHub's release download endpoints redirect here; nothing else is trusted. */
+    private boolean isAllowedRedirect(String url) {
+        if (url == null) return false;
+        return url.startsWith("https://objects.githubusercontent.com/")
+            || url.startsWith("https://release-assets.githubusercontent.com/")
+            || isAllowedUrl(url)
+            || isDevApiAssetUrl(url);
+    }
+
+    /** Private dev repo assets are only reachable through the authenticated API. */
+    private boolean isDevApiAssetUrl(String url) {
+        if (url == null) return false;
+        String devRepo = configValue("devRepo");
+        if (devRepo.isEmpty() || !"dev".equals(configValue("channel"))) return false;
+        return url.matches("https://api\\.github\\.com/repos/" + java.util.regex.Pattern.quote(devRepo) + "/releases/assets/\\d+");
+    }
+
+    /** The repo this build was made from, written by sync-web.mjs into orbit-config.json. */
+    private String expectedRepo() {
+        return configValue("repo");
+    }
+
+    /** Reads one string out of the bundled orbit-config.json. */
+    private String configValue(String key) {
+        try {
+            java.io.InputStream is = getContext().getAssets().open("public/orbit-config.json");
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int r;
+            while ((r = is.read(buf)) > 0) bos.write(buf, 0, r);
+            is.close();
+            return new org.json.JSONObject(bos.toString("UTF-8")).optString(key, "");
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /**
@@ -173,6 +213,22 @@ public class OrbitUpdaterPlugin extends Plugin {
         return info.versionName == null ? "" : info.versionName;
     }
 
+    /** Streaming SHA-256 of a downloaded file. */
+    private String sha256Of(File file) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        java.io.FileInputStream in = new java.io.FileInputStream(file);
+        try {
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) md.update(buf, 0, r);
+        } finally {
+            in.close();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
     private File targetFile(String filename) {
         String safe = filename == null ? "orbit-update.apk" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
         if (!safe.endsWith(".apk")) safe = safe + ".apk";
@@ -185,8 +241,15 @@ public class OrbitUpdaterPlugin extends Plugin {
     public void download(final PluginCall call) {
         final String url = call.getString("url");
         final String filename = call.getString("filename");
-        if (!isAllowedUrl(url)) {
+        final String expectedSha = call.getString("sha256", "");
+        final boolean devApi = isDevApiAssetUrl(url);
+        final String token = devApi ? call.getString("token", "") : "";
+        if (!isAllowedUrl(url) && !devApi) {
             call.reject("Μη επιτρεπτή πηγή ενημέρωσης.");
+            return;
+        }
+        if (devApi && (token == null || token.isEmpty())) {
+            call.reject("Λείπει το token του ιδιωτικού dev repo. Βάλ' το στις Ρυθμίσεις → Dev.");
             return;
         }
         if (running) {
@@ -214,12 +277,25 @@ public class OrbitUpdaterPlugin extends Plugin {
                         connection.setConnectTimeout(20000);
                         connection.setReadTimeout(30000);
                         connection.setRequestProperty("User-Agent", "Orbit-Calendar-Updater");
+                        // The token goes ONLY to api.github.com. GitHub answers with a
+                        // redirect to a pre-signed CDN URL; sending the credential there
+                        // would leak it to a host that does not need it.
+                        if (token != null && !token.isEmpty() && isDevApiAssetUrl(current)) {
+                            connection.setRequestProperty("Authorization", "Bearer " + token);
+                            connection.setRequestProperty("Accept", "application/octet-stream");
+                        }
                         int code = connection.getResponseCode();
                         if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307 || code == 308) {
                             String location = connection.getHeaderField("Location");
                             connection.disconnect();
                             if (location == null || ++redirects > 6) throw new Exception("Πάρα πολλές ανακατευθύνσεις.");
-                            current = new URL(new URL(current), location).toString();
+                            String next = new URL(new URL(current), location).toString();
+                            // Re-check EVERY hop. Previously only the first URL was
+                            // validated, so a redirect could send the download anywhere.
+                            if (!isAllowedRedirect(next)) {
+                                throw new Exception("Η λήψη ανακατευθύνθηκε εκτός GitHub Release assets.");
+                            }
+                            current = next;
                             continue;
                         }
                         if (code != HttpURLConnection.HTTP_OK) throw new Exception("HTTP " + code);
@@ -265,6 +341,17 @@ public class OrbitUpdaterPlugin extends Plugin {
                     output.getFD().sync();
                     output.close();
                     output = null;
+
+                    // Integrity first: the bytes must be the ones CI published.
+                    // validateApk() below only proves it is *an* APK, not the right one.
+                    if (expectedSha != null && !expectedSha.isEmpty()) {
+                        String actual = sha256Of(dest);
+                        if (!actual.equalsIgnoreCase(expectedSha)) {
+                            throw new Exception("Το αρχείο ενημέρωσης δεν ταιριάζει με το checksum της έκδοσης. Η λήψη ακυρώθηκε για ασφάλεια.");
+                        }
+                    } else {
+                        throw new Exception("Λείπει το checksum της ενημέρωσης. Η εγκατάσταση ακυρώθηκε για ασφάλεια.");
+                    }
 
                     // Never offer a file the installer cannot parse.
                     String apkVersion = validateApk(dest, total);

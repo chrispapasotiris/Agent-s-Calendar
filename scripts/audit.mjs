@@ -30,7 +30,14 @@ const isAllowed = u => (/^https?:\/\/www\.w3\.org\//.test(u)
   || /^https:\/\/\*\.github\.io/.test(u)
   || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u)
   // CSP connect-src host for the consent-gated dev-channel manifest.
-  || u.replace(/;$/, '') === 'https://github.com');
+  || u.replace(/;$/, '') === 'https://github.com'
+  // GitHub serves release assets (SHA256SUMS.txt, dev manifest) from these hosts
+  // via redirect; the native layer already pins them too.
+  || u.replace(/;$/, '') === 'https://objects.githubusercontent.com'
+  || u.replace(/;$/, '') === 'https://release-assets.githubusercontent.com'
+  // Private dev repo: assets are only reachable via the authenticated REST API.
+  || u.replace(/;$/, '') === 'https://api.github.com'
+  || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}\$\{suffix\}/.test(u));
 const allowedExternal = external.filter(u => !isAllowed(u));
 check('No external runtime URLs', allowedExternal.length === 0, allowedExternal.join(', '));
 check('Update network access stays consent-gated', /Ναι, επιτρέπω & έλεγχος/.test(await read(join(dir,'app.js'))) && /allowNet/.test(await read(join(dir,'app.js'))));
@@ -78,7 +85,14 @@ check('Backups are written through a real platform API and verified', /await sav
 check('Backup documents are checksummed and tamper-evident', /sha256-/.test(await read(join(dir,'backup.js'))) && /checksum δεν ταιριάζει/.test(await read(join(dir,'backup.js'))));
 check('Destructive writes always take a safety snapshot', /snapshotReason: 'before-import'/.test(updApp) && /snapshotReason: 'before-sync-replace'/.test(updApp) && /takeSnapshot\('before-update'\)/.test(updApp) && /async function openSnapshots/.test(updApp));
 check('Dev channel is a separate app with separate data', /app\.orbit\.calendar\.dev/.test(await read('native/apply-channel.mjs')) && /app\.setPath\('userData'/.test(await read('native/desktop/main.cjs')));
-check('Dev builds are prereleases and stable stays the public Latest', /prerelease: true/.test(await read('.github/workflows/dev.yml')) && /make_latest: false/.test(await read('.github/workflows/dev.yml')) && /make_latest: true/.test(await read('.github/workflows/native.yml')));
+const devYml = await read('.github/workflows/dev.yml');
+check('Dev builds are prereleases and stable stays the public Latest', /--prerelease/.test(devYml) && /--latest=false/.test(devYml) && /make_latest: true/.test(await read('.github/workflows/native.yml')));
+check('Dev builds publish only to a separate PRIVATE repo', /ORBIT_DEV_REPO/.test(devYml) && /secrets\.ORBIT_DEV_REPO_TOKEN/.test(devYml) && /--jq \.private/.test(devYml) && !/softprops\/action-gh-release/.test(devYml));
+check('Only the owner can run dev builds', (devYml.match(/github\.actor == github\.repository_owner/g)||[]).length >= 2);
+check('The public repo gets no write access from the dev workflow', /permissions:\s*\n\s*contents: read/.test(devYml));
+check('Dev repo access needs a token and never ships one in the bundle', /usesPrivateDevRepo/.test(await read(join(dir,'app.js'))) && /Contents: Read-only/.test(await read(join(dir,'app.js'))) && /TOKEN_KEY = 'orbit\.dev\.token\.v1'/.test(await read(join(dir,'dev-repo.js'))));
+check('The dev token is never exported in a backup or diagnostics', !/devToken|TOKEN_KEY|token/.test(await read(join(dir,'backup.js'))) && !/token/i.test(await read(join(dir,'feedback.js'))));
+check('The dev token is sent only to api.github.com, never to redirect hosts', /isDevApiAssetUrl\(url\)/.test(await read('native/desktop/main.cjs')) && /nextToken = isDevApiAssetUrl\(next\) \? token : ''/.test(await read('native/desktop/main.cjs')) && /isDevApiAssetUrl\(current\)/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')));
 check('Each channel can only fetch its own release assets', /CHANNEL === 'dev' \? 'dev-' : 'native-'/.test(await read('native/desktop/main.cjs')) && /function releaseTag/.test(updApp));
 const swList = JSON.parse((sw.match(/const RELEASE_FILES = (\[[\s\S]*?\]);/)||[,'[]'])[1].replace(/'/g,'"'));
 const latestFiles = manifest.releases.find(r=>r.version===latest).files;
@@ -99,6 +113,17 @@ check('A noncommercial license is shipped', (await read('LICENSE')).includes('Po
 const deployYml = await read('.github/workflows/deploy.yml');
 check('Pages artifact name is unique per attempt so re-runs deploy', /name: github-pages-\$\{\{ github\.run_attempt \}\}/.test(deployYml) && /artifact_name: github-pages-\$\{\{ github\.run_attempt \}\}/.test(deployYml));
 check('No workflow pins a Node 20 action runtime', !(await Promise.all(['deploy.yml','native.yml','dev.yml'].map(f=>read(join('.github/workflows',f))))).some(t=>/actions\/(checkout|setup-node)@v[1-4]\b/.test(t) || /actions\/(upload-pages-artifact|deploy-pages|configure-pages|upload-artifact|download-artifact)@v[1-4]\b/.test(t)));
+
+const pluginSrc = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+const desktopSrc = await read('native/desktop/main.cjs');
+check('Sync code fingerprint costs a full PBKDF2 (no cheap-hash shortcut)', /deriveBits\(code, salt\)/.test(await read(join(dir,'sync.js'))) && /orbit-code-check-v2/.test(await read(join(dir,'sync.js'))) && !/s\.digest\('SHA-256', data\)/.test(await read(join(dir,'sync.js'))));
+check('Pages publishes only the staged site, never the whole repo', /node scripts\/stage-site\.mjs/.test(deployYml) && /path: '_site'/.test(deployYml) && !/path: '\.'/.test(deployYml));
+check('Site staging refuses to publish key material', /p12\|pfx\|jks\|keystore\|pem\|key/.test(await read('scripts/stage-site.mjs')));
+check('No signing keystore is committed', !(await import('node:child_process')).execSync('git ls-files', {encoding:'utf8'}).split('\n').some(f=>/\.(p12|pfx|jks|keystore)$/i.test(f)));
+check('Android signing requires secrets with no public fallback', !/'orbit-calendar'/.test(await read('native/android/sign-android.mjs')) && /Δεν υπάρχει πλέον fallback/.test(await read('native/android/sign-android.mjs')));
+check('Installers are hash-verified before install on both platforms', /sha256Of\(dest\)/.test(pluginSrc) && /Λείπει το checksum/.test(pluginSrc) && /createHash\('sha256'\)\.update\(fs\.readFileSync\(saved\)\)/.test(desktopSrc) && /function fetchAssetHash/.test(updApp));
+check('CI publishes installer checksums for both channels', /make-checksums\.mjs artifacts/.test(await read('.github/workflows/native.yml')) && /make-checksums\.mjs artifacts/.test(await read('.github/workflows/dev.yml')));
+check('Android pins the repo and re-checks every redirect hop', /expectedRepo\(\)/.test(pluginSrc) && /isAllowedRedirect\(next\)/.test(pluginSrc));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

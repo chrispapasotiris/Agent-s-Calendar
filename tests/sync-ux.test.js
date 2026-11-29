@@ -157,3 +157,32 @@ test('the code field explains that the code changes each time', async () => {
   assert.match(app, /autocapitalize="characters"/);
   assert.match(app, /e\.code === 'bad-code'/);
 });
+
+test('code fingerprint is as expensive as deriving the real key', async () => {
+  const salt = new Uint8Array(16).fill(7);
+  // Regression guard: a plain SHA-256 fingerprint let anyone holding the QR
+  // brute-force the 2^40 code space offline in ~1 minute on a GPU, bypassing
+  // PBKDF2 entirely. The check must cost a full KDF, like a decryption attempt.
+  const t0 = performance.now();
+  await codeCheck('ABCD-2345', salt);
+  const checkMs = performance.now() - t0;
+  const t1 = performance.now();
+  await createSyncPackage(ev(1));
+  const pkgMs = performance.now() - t1;
+  assert.ok(checkMs > 1, `fingerprint too cheap (${checkMs.toFixed(2)}ms) — cheap hash reintroduced?`);
+  assert.ok(checkMs > pkgMs / 6, 'fingerprint must not be dramatically cheaper than building a package');
+});
+
+test('code fingerprint is deterministic and salt-bound', async () => {
+  const a = new Uint8Array(16).fill(1), b = new Uint8Array(16).fill(2);
+  const one = await codeCheck('ABCD-2345', a);
+  assert.equal(one, await codeCheck('ABCD-2345', a));
+  assert.notEqual(one, await codeCheck('ABCD-2345', b));
+  assert.notEqual(one, await codeCheck('ABCD-2346', a));
+});
+
+test('a wrong code still reports bad-code, not corrupt-payload', async () => {
+  const pkg = await createSyncPackage(ev(2));
+  const wrong = pkg.code === 'AAAA-2222' ? 'BBBB-3333' : 'AAAA-2222';
+  await assert.rejects(() => openSyncPackage(pkg.payload, wrong), e => e.code === 'bad-code');
+});

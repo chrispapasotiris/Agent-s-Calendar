@@ -23,7 +23,14 @@ const owner = repo.split('/')[0] || '';
 const name = repo.split('/')[1] || '';
 const pagesUrl = process.env.ORBIT_PAGES_URL || (owner && name ? `https://${owner.toLowerCase()}.github.io/${name}/` : '');
 const channel = (process.env.ORBIT_CHANNEL || 'stable').toLowerCase();
-const config = JSON.stringify({ pagesUrl, repo, channel, generatedAt: new Date().toISOString() }, null, 2) + '\n';
+// Dev builds live in a SEPARATE PRIVATE repo so only the developer can see them.
+// Stable never gets a devRepo, so it can never reach the private feed.
+const devRepo = channel === 'dev' ? (process.env.ORBIT_DEV_REPO || '').trim() : '';
+if (channel === 'dev' && !devRepo) {
+  console.error('\n✖ Λείπει το ORBIT_DEV_REPO.\n  Τα dev builds δημοσιεύονται σε ξεχωριστό ΙΔΙΩΤΙΚΟ repo\n  (π.χ. owner/Dev-s-Calendar). Όρισέ το στο workflow.\n');
+  process.exit(1);
+}
+const config = JSON.stringify({ pagesUrl, repo, devRepo, channel, generatedAt: new Date().toISOString() }, null, 2) + '\n';
 for (const target of targets) await (await import('node:fs/promises')).writeFile(join(target,'orbit-config.json'), config);
 console.log(pagesUrl ? `✔ update source: ${pagesUrl}` : '⚠ no GITHUB_REPOSITORY/ORBIT_PAGES_URL: native update check disabled');
 

@@ -103,7 +103,9 @@ test('audio is unlocked by a user gesture and blocked sounds fail quietly', asyn
 test('CSP allows local audio and only GitHub Pages for update checks', async () => {
   const index = await read('index.html');
   assert.match(index, /media-src 'self' data: blob:/);
-  assert.match(index, /connect-src 'self' https:\/\/\*\.github\.io https:\/\/github\.com;/);
+  // Exact allow-list: Pages manifests, the GitHub release endpoint, and the two
+  // hosts GitHub redirects release assets to (checksums + dev manifest).
+  assert.match(index, /connect-src 'self' https:\/\/\*\.github\.io https:\/\/github\.com https:\/\/api\.github\.com https:\/\/objects\.githubusercontent\.com https:\/\/release-assets\.githubusercontent\.com;/);
   assert.doesNotMatch(index, /connect-src \*/);
   assert.match(index, /default-src 'self'/);
 });

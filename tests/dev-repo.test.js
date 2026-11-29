@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = p => readFile(new URL('../' + p, import.meta.url), 'utf8');
+const versions = JSON.parse(await read('versions.json'));
+const dir = `releases/${versions.latest}/`;
+const {
+  normalizeRepo, isValidToken, maskToken, getDevToken, setDevToken, clearDevToken,
+  hasDevToken, usesPrivateDevRepo, apiUrl, authHeaders, hashForAsset,
+} = await import(`../releases/${versions.latest}/dev-repo.js`);
+
+// Minimal localStorage so the module can be exercised outside a browser.
+const mem = new Map();
+globalThis.localStorage = {
+  getItem: k => (mem.has(k) ? mem.get(k) : null),
+  setItem: (k, v) => mem.set(k, String(v)),
+  removeItem: k => mem.delete(k),
+};
+
+test('repo names are validated so nothing can be injected into the API path', () => {
+  assert.equal(normalizeRepo('owner/Dev-s-Calendar'), 'owner/Dev-s-Calendar');
+  assert.equal(normalizeRepo('  owner/Dev-s-Calendar  '), 'owner/Dev-s-Calendar');
+  assert.equal(normalizeRepo('/owner/repo/'), 'owner/repo');
+  for (const bad of ['', 'owner', 'owner/repo/extra', 'owner/../etc', 'a b/c', 'owner/repo?x=1', 'owner/repo#frag', 'https://github.com/a/b']) {
+    assert.equal(normalizeRepo(bad), '', `${bad} must be rejected`);
+  }
+});
+
+test('only real GitHub token shapes are accepted', () => {
+  assert.ok(isValidToken('github_pat_' + 'a'.repeat(30)));
+  assert.ok(isValidToken('ghp_' + 'b'.repeat(36)));
+  assert.ok(isValidToken('c'.repeat(40)));
+  for (const bad of ['', '   ', 'hello', 'ghp_short', 'ghp_' + 'x'.repeat(30) + ' tail', 'Bearer ghp_' + 'y'.repeat(30)]) {
+    assert.ok(!isValidToken(bad), `${bad} must be rejected`);
+  }
+});
+
+test('the token is never shown in full', () => {
+  const secret = 'github_pat_' + 'S'.repeat(40);
+  const masked = maskToken(secret);
+  assert.ok(!masked.includes('S'.repeat(10)), 'masked output must not contain the bulk of the secret');
+  assert.ok(masked.includes('…'));
+  assert.equal(maskToken(''), '');
+  assert.equal(maskToken('abc'), '••••');
+});
+
+test('token storage is local-only, validated, and clearable', () => {
+  clearDevToken();
+  assert.equal(hasDevToken(), false);
+  const secret = 'github_pat_' + 'd'.repeat(30);
+  assert.equal(setDevToken(secret), true);
+  assert.equal(getDevToken(), secret);
+  assert.equal(hasDevToken(), true);
+  assert.throws(() => setDevToken('not a token'));
+  clearDevToken();
+  assert.equal(hasDevToken(), false);
+  assert.equal(getDevToken(), '');
+});
+
+test('only a dev build with a configured devRepo uses the private feed', () => {
+  assert.equal(usesPrivateDevRepo({ channel: 'dev', devRepo: 'o/Dev-s-Calendar' }), true);
+  assert.equal(usesPrivateDevRepo({ channel: 'stable', devRepo: 'o/Dev-s-Calendar' }), false);
+  assert.equal(usesPrivateDevRepo({ channel: 'dev' }), false);
+  assert.equal(usesPrivateDevRepo({ channel: 'dev', devRepo: 'garbage' }), false);
+  assert.equal(usesPrivateDevRepo(null), false);
+});
+
+test('API URLs are pinned to api.github.com and the configured repo', () => {
+  assert.equal(apiUrl('o/Dev-s-Calendar', '/releases/tags/dev-channel'),
+    'https://api.github.com/repos/o/Dev-s-Calendar/releases/tags/dev-channel');
+  assert.throws(() => apiUrl('bad repo', '/x'));
+  assert.throws(() => apiUrl('', '/x'));
+});
+
+test('auth headers require a token and ask for binary bytes explicitly', () => {
+  const h = authHeaders('ghp_' + 'e'.repeat(30), 'application/octet-stream');
+  assert.equal(h.Accept, 'application/octet-stream');
+  assert.match(h.Authorization, /^Bearer ghp_/);
+  assert.throws(() => authHeaders(''), /Λείπει το token/);
+});
+
+test('checksums are matched by exact asset name', () => {
+  const hash = 'a'.repeat(64);
+  const text = `${hash}  Orbit-Dev-1.2.6-android.apk\n${'b'.repeat(64)}  Orbit-Dev-1.2.6-linux-amd64.deb\n`;
+  assert.equal(hashForAsset(text, 'Orbit-Dev-1.2.6-android.apk'), hash);
+  assert.equal(hashForAsset(text, 'Orbit-Dev-1.2.6-linux-amd64.deb'), 'b'.repeat(64));
+  assert.equal(hashForAsset(text, 'Orbit-Dev-1.2.6-win-x64.exe'), '');
+  assert.equal(hashForAsset('', 'x'), '');
+});
+
+test('REGRESSION: the dev token never reaches backups or diagnostics', async () => {
+  const backup = await read(dir + 'backup.js');
+  const feedback = await read(dir + 'feedback.js');
+  assert.doesNotMatch(backup, /token/i, 'backup must not touch the token');
+  assert.doesNotMatch(feedback, /token/i, 'diagnostics must not touch the token');
+  // The token lives in localStorage, never in the store that gets exported.
+  const dev = await read(dir + 'dev-repo.js');
+  assert.match(dev, /localStorage/);
+  assert.doesNotMatch(dev, /store\.saveSettings|saveSettings\(/);
+});
+
+test('REGRESSION: the token is only sent to api.github.com, never to a redirect host', async () => {
+  const main = await read('native/desktop/main.cjs');
+  assert.match(main, /nextToken = isDevApiAssetUrl\(next\) \? token : ''/);
+  assert.match(main, /if \(token && isDevApiAssetUrl\(url\)\)/);
+  const plugin = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  assert.match(plugin, /isDevApiAssetUrl\(current\)/);
+  // The CDN hosts must never be treated as API hosts.
+  assert.match(main, /function isAssetCdnUrl/);
+});
+
+test('a stable build can never reach the private dev feed', async () => {
+  const main = await read('native/desktop/main.cjs');
+  assert.match(main, /CHANNEL !== 'dev' \|\| !devRepo/);
+  const plugin = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  assert.match(plugin, /!"dev"\.equals\(configValue\("channel"\)\)/);
+  const sync = await read('native/sync-web.mjs');
+  assert.match(sync, /channel === 'dev' \? \(process\.env\.ORBIT_DEV_REPO/);
+});
+
+test('dev CI publishes only to a private repo and only for the owner', async () => {
+  const yml = await read('.github/workflows/dev.yml');
+  assert.match(yml, /secrets\.ORBIT_DEV_REPO_TOKEN/);
+  assert.match(yml, /--jq \.private/);
+  assert.match(yml, /ΔΕΝ είναι private/);
+  assert.doesNotMatch(yml, /softprops\/action-gh-release/, 'dev must not publish to the public repo');
+  assert.ok((yml.match(/github\.actor == github\.repository_owner/g) || []).length >= 2);
+  assert.match(yml, /permissions:\s*\n\s*contents: read/);
+});
+
+test('the app explains the read-only permission and keeps the token on device', async () => {
+  const app = await read(dir + 'app.js');
+  assert.match(app, /Contents: Read-only/);
+  assert.match(app, /Μόνο στη συσκευή σου/);
+  assert.match(app, /function openDevToken/);
+  assert.match(app, /type="password" id="devTokenInput"/);
+  // Token UI must not exist for stable users.
+  assert.match(app, /usesPrivateDevRepo\(state\.config\) \?/);
+});

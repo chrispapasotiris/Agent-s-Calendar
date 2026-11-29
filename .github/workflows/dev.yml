@@ -4,22 +4,28 @@ on:
   push:
     tags:
       - 'dev-*'
+# Τα dev builds δημοσιεύονται σε ΞΕΧΩΡΙΣΤΟ ΙΔΙΩΤΙΚΟ repo (ORBIT_DEV_REPO).
+# Αυτό το δημόσιο repo δεν χρειάζεται write access: μόνο διαβάζει τον κώδικα.
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: dev-${{ github.ref }}
   cancel-in-progress: false
+env:
+  ORBIT_DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
 jobs:
   verify:
     name: Verify web + native config (dev)
     runs-on: ubuntu-latest
+    # Μόνο ο owner τρέχει dev builds — κανείς άλλος με write access.
+    if: github.actor == github.repository_owner
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Run tests
-        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js tests/backup.test.js tests/feedback.test.js tests/boot.test.js tests/sync-ux.test.js
+        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js tests/backup.test.js tests/feedback.test.js tests/boot.test.js tests/sync-ux.test.js tests/dev-repo.test.js
       - name: Run security/offline audit
         run: node scripts/audit.mjs
   desktop:
@@ -49,6 +55,7 @@ jobs:
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           ORBIT_CHANNEL: dev
+          ORBIT_DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
       - name: Build installers
         run: npm run dist
       - uses: actions/upload-artifact@v7
@@ -108,6 +115,7 @@ jobs:
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           ORBIT_CHANNEL: dev
+          ORBIT_DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
       - name: Add Android platform
         run: |
           if [ ! -d android ]; then
@@ -152,9 +160,9 @@ jobs:
           path: native/android/Orbit-Dev-*-android.apk
           if-no-files-found: error
   release:
-    name: Publish dev prerelease
+    name: Publish dev build to the PRIVATE repo
     needs: [desktop, android]
-    if: startsWith(github.ref, 'refs/tags/dev-')
+    if: startsWith(github.ref, 'refs/tags/dev-') && github.actor == github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -165,26 +173,42 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      # Publish hashes next to the installers so the app can refuse a corrupt
+      # or substituted APK/deb/exe before handing it to the system installer.
+      - name: Hash the installers
+        run: node scripts/make-checksums.mjs artifacts
       - name: Build the rolling dev manifest
         run: node scripts/make-dev-manifest.mjs "${GITHUB_REF_NAME#dev-}"
-      # Dev builds are ALWAYS prereleases and never "Latest", so the public
-      # stable release stays the only thing a normal user is pointed at.
-      - uses: softprops/action-gh-release@v3
-        with:
-          name: Orbit Dev ${{ github.ref_name }}
-          body: |
-            Δοκιμαστική έκδοση (dev channel). Ξεχωριστή εφαρμογή με δικά της δεδομένα —
-            εγκαθίσταται δίπλα στο κανονικό Orbit και δεν το αγγίζει.
-            Δεν προορίζεται για δημόσια χρήση.
-          files: artifacts/**
-          prerelease: true
-          make_latest: false
-      # A fixed tag the dev app polls, so it always finds the newest dev build.
-      - uses: softprops/action-gh-release@v3
-        with:
-          tag_name: dev-channel
-          name: Orbit Dev channel (rolling)
-          body: Rolling manifest για την εφαρμογή Orbit Dev. Αγνόησέ το αν δεν είσαι ο developer.
-          files: versions-dev.json
-          prerelease: true
-          make_latest: false
+      # Τα αρχεία ΔΕΝ ανεβαίνουν σε αυτό το δημόσιο repo. Πηγαίνουν μόνο στο
+      # ιδιωτικό, με ένα PAT που έχει πρόσβαση ΜΟΝΟ σε εκείνο.
+      - name: Publish to the private dev repo
+        env:
+          GH_TOKEN: ${{ secrets.ORBIT_DEV_REPO_TOKEN }}
+          DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEV_REPO" ]; then
+            echo "✖ Λείπει το variable ORBIT_DEV_REPO (π.χ. owner/Dev-s-Calendar)." >&2; exit 1
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "✖ Λείπει το secret ORBIT_DEV_REPO_TOKEN (Contents: Read and write στο ιδιωτικό repo)." >&2; exit 1
+          fi
+          cp versions-dev.json artifacts/versions-dev.json
+          # Επιβεβαίωσε ότι το repo είναι όντως ιδιωτικό πριν ανεβάσεις κάτι.
+          PRIVATE=$(gh api "repos/$DEV_REPO" --jq .private)
+          if [ "$PRIVATE" != "true" ]; then
+            echo "✖ Το $DEV_REPO ΔΕΝ είναι private. Σταματάω για να μη δημοσιευτούν dev builds." >&2; exit 1
+          fi
+          gh release create "$TAG" --repo "$DEV_REPO" --prerelease --latest=false \
+            --title "Orbit Dev ${TAG#dev-}" \
+            --notes "Δοκιμαστική έκδοση (dev). Ιδιωτικό κανάλι — μόνο για τον developer." \
+            artifacts/* \
+          || gh release upload "$TAG" --repo "$DEV_REPO" --clobber artifacts/*
+          # Rolling tag που διαβάζει η Dev εφαρμογή για να βρίσκει το τελευταίο build.
+          gh release create dev-channel --repo "$DEV_REPO" --prerelease --latest=false \
+            --title "Orbit Dev channel (rolling)" \
+            --notes "Rolling manifest για την εφαρμογή Orbit Dev." \
+            artifacts/versions-dev.json \
+          || gh release upload dev-channel --repo "$DEV_REPO" --clobber artifacts/versions-dev.json
+          echo "✔ Δημοσιεύτηκε στο ιδιωτικό $DEV_REPO"

@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('orbitDesktop', {
   /** Download an installer to the user's Downloads folder. Returns saved path. */
-  downloadInstaller: (url, filename) => ipcRenderer.invoke('orbit:download-installer', { url, filename }),
+  downloadInstaller: (url, filename, sha256, token) => ipcRenderer.invoke('orbit:download-installer', { url, filename, sha256, token }),
   /** Subscribe to real byte progress. Returns an unsubscribe function. */
   onDownloadProgress: (callback) => {
     const listener = (_event, payload) => callback(payload);

@@ -31,7 +31,11 @@ test('no external runtime URLs except SVG namespace', async () => {
   const allowed = u => /^https?:\/\/www\.w3\.org\//.test(u)
     || /^https:\/\/\*\.github\.io/.test(u)                                  // CSP connect-src for consent-gated update checks
     || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u) // native installer download
-    || u.replace(/;$/, '') === 'https://github.com';                                            // CSP connect-src host for the dev manifest
+    || u.replace(/;$/, '') === 'https://github.com'                                             // CSP connect-src host for the dev manifest
+    || u.replace(/;$/, '') === 'https://api.github.com'                                         // CSP host: private dev repo REST API
+    || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}\$\{suffix\}/.test(u)                  // private dev repo asset API
+    || u.replace(/;$/, '') === 'https://objects.githubusercontent.com'                          // GitHub release asset CDN (redirect)
+    || u.replace(/;$/, '') === 'https://release-assets.githubusercontent.com';
   assert.deepEqual(urls.filter(u=>!allowed(u)), []);
 });
 test('release integrity hashes match', async () => {

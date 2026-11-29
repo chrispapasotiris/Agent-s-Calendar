@@ -147,3 +147,50 @@ attempt (κάτω στη σελίδα του run, ενότητα *Artifacts*) κ
 `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`,
 `upload-artifact@v7`, `download-artifact@v8`, `setup-java@v6`,
 `action-gh-release@v3`), οπότε φεύγει και αυτή.
+
+## Dev εκδόσεις: πότε χρειάζεται tag
+
+Τα δύο κανάλια είναι **ανεξάρτητα** και θέλουν **διαφορετικό tag**:
+
+| | Stable (δημόσιο) | Dev (μόνο για σένα) |
+|---|---|---|
+| Tag | `native-1.2.6` | `dev-1.2.6` |
+| Workflow | `native.yml` | `dev.yml` |
+| Εφαρμογή | Orbit Calendar | Orbit Dev (ξεχωριστά δεδομένα) |
+| Αρχεία | `Orbit-Calendar-*` | `Orbit-Dev-*` |
+| Πού ανεβαίνει | δημόσιο repo | **ξεχωριστό ΙΔΙΩΤΙΚΟ repo** (`Dev-s-Calendar`) |
+| Release | **Latest** | **Prerelease**, ποτέ Latest |
+| Ποιος το βλέπει | όλοι | **μόνο εσύ** |
+| Manifest | Pages `versions.json` | ιδιωτικό `dev-channel/versions-dev.json` (API + token) |
+
+Το `dev.yml` τρέχει **μόνο** σε tag `dev-*` ή χειροκίνητα (*Run workflow*).
+Ένα push στο `main` ή ένα tag `native-*` **δεν** χτίζει dev — και σωστά, γιατί
+αλλιώς κάθε δημόσια έκδοση θα δημιουργούσε και dev assets.
+
+Αν δεν έχεις κάνει ποτέ push ένα `dev-*` tag, **δεν υπάρχει ακόμη εφαρμογή Orbit
+Dev**. Είναι φυσιολογικό: το κανάλι είναι έτοιμο αλλά ανενεργό μέχρι να το
+καλέσεις. Για να το ξεκινήσεις:
+
+```bash
+git tag dev-1.2.6
+git push origin dev-1.2.6
+```
+
+**Πρώτη φορά χρειάζεται ρύθμιση** (ιδιωτικό repo + tokens) — δες το
+**[DEV-CHANNEL.md](DEV-CHANNEL.md)**. Χωρίς αυτή το dev build σταματά επίτηδες.
+
+Αυτό χτίζει `Orbit-Dev-1.2.6-*` και τα ανεβάζει **μόνο στο ιδιωτικό repo**. Η εγκατάσταση
+του Dev **δεν αγγίζει** το κανονικό σου Orbit: άλλο applicationId
+(`app.orbit.calendar.dev`), άλλο εικονίδιο (πορτοκαλί «DEV»), άλλα δεδομένα.
+
+Μετά, κάθε φορά που θες νέα δοκιμαστική έκδοση, ανεβάζεις νέο `dev-<version>` tag.
+Το rolling release `dev-channel` ενημερώνεται αυτόματα, οπότε η Dev εφαρμογή
+βρίσκει πάντα το τελευταίο dev build χωρίς να αλλάξεις κάτι στο χέρι.
+
+**Προσοχή:** το `dev-channel` release είναι σταθερό tag που το workflow
+ξαναγράφει. Μην το σβήσεις χειροκίνητα — το αναδημιουργεί το επόμενο dev build,
+αλλά στο μεταξύ η Dev εφαρμογή δεν θα βρίσκει ενημερώσεις.
+
+**Το παλιό σχήμα ήταν δημόσιο.** Μέχρι το 1.2.5 τα dev ανέβαιναν στο ίδιο public
+repo ως prerelease — αυτό **δεν** τα έκρυβε από κανέναν. Αν είχες ανεβάσει παλιά
+dev builds, σβήσε τα από τα Releases του δημόσιου repo.

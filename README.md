@@ -229,8 +229,13 @@ gio set ~/Desktop/orbit-calendar.desktop metadata::trusted true
 Το Dev διαβάζει διαφορετικό manifest και κατεβάζει διαφορετικά αρχεία
 (`Orbit-Dev-*` από tag `dev-*`). Δεν μπορεί να τραβήξει stable πακέτο, ούτε το ανάποδο.
 
-**Μόνο το Stable είναι η δημόσια έκδοση.** Τα dev builds δημοσιεύονται ως
-*prereleases*, δεν εμφανίζονται ως «Latest» και δεν προτείνονται σε κανέναν χρήστη.
+**Μόνο το Stable είναι η δημόσια έκδοση.** Τα dev builds δημοσιεύονται σε
+**ξεχωριστό ιδιωτικό repo** που βλέπει μόνο ο developer — όχι απλώς ως
+prereleases στο ίδιο repo (αυτό δεν τα έκρυβε από κανέναν).
+Οδηγός: **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+
+Σημείωση για τον απόστρόφο: το GitHub δεν τον επιτρέπει σε ονόματα repo, οπότε
+το «Dev's Calendar» γίνεται `Dev-s-Calendar`.
 
 ---
 
@@ -296,11 +301,18 @@ git tag native-1.2.4 && git push origin native-1.2.4
 ### Dev build
 
 ```bash
-git tag dev-1.2.1 && git push origin dev-1.2.1
+git tag dev-1.2.6 && git push origin dev-1.2.6
 ```
 
-Το workflow `dev.yml` χτίζει το **Orbit Dev** και το ανεβάζει ως prerelease.
-Χρησιμοποιεί τα ίδια tests και audit — δεν παρακάμπτονται ποτέ οι έλεγχοι.
+Το workflow `dev.yml` χτίζει το **Orbit Dev** και το ανεβάζει **μόνο στο
+ιδιωτικό repo**, ως prerelease. Τρέχει μόνο για τον owner και επιβεβαιώνει ότι
+το target repo είναι όντως private. Χρησιμοποιεί τα ίδια tests και audit —
+δεν παρακάμπτονται ποτέ οι έλεγχοι. Ρύθμιση: **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+
+```bash
+# πρώτα η ρύθμιση του ιδιωτικού repo (μία φορά), μετά:
+git tag dev-1.2.6 && git push origin dev-1.2.6
+```
 
 Δες **[NATIVE.md](NATIVE.md)** για λεπτομέρειες των native builds και του signing.
 

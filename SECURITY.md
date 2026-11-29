@@ -30,7 +30,7 @@
 | Πότε | Προς τα πού | Με άδεια χρήστη; |
 |---|---|---|
 | Έλεγχος ενημέρωσης (stable) | GitHub Pages του project (`versions.json`) | ✅ ρητή ερώτηση |
-| Έλεγχος ενημέρωσης (dev) | GitHub Releases, tag `dev-channel` | ✅ ρητή ερώτηση |
+| Έλεγχος ενημέρωσης (dev) | **ιδιωτικό** repo, GitHub API tag `dev-channel` | ✅ ρητή ερώτηση + read-only token |
 | Λήψη ενημέρωσης | GitHub Releases του ίδιου project | ✅ αφού εγκρίνει την ενημέρωση |
 | Αρχική εγκατάσταση PWA | GitHub Pages | ✅ ο χρήστης ανοίγει τη σελίδα |
 
