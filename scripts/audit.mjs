@@ -145,6 +145,34 @@ const mirrorInit = await read('native/android/ci-mirror.init.gradle');
 check('Android avoids Maven Central rate limits via the official Google mirror', /maven-central\.storage-download\.googleapis\.com\/maven2/.test(mirrorInit) && /pluginManagement\.repositories/.test(mirrorInit) && /buildscript\.repositories/.test(mirrorInit) && sdkYmls.every(y=>/--init-script \.\.\/ci-mirror\.init\.gradle/.test(y)));
 check('Gradle dependencies are cached so CI stops hammering Maven Central', sdkYmls.every(y=>/actions\/cache@v4/.test(y) && /~\/\.gradle\/caches\/modules-2/.test(y)));
 
+// Κάθε job που τρέχει script του repo ΠΡΕΠΕΙ να κάνει checkout πρώτα.
+// Χωρίς αυτό ο runner δεν έχει τα αρχεία και πέφτει με MODULE_NOT_FOUND
+// (έγινε στο release job του native.yml: έλειπε το make-checksums.mjs).
+function jobsNeedingCheckout(yml) {
+  const lines = yml.split('\n');
+  const jobs = [];
+  let cur = null;
+  let inJobs = false;
+  for (const line of lines) {
+    if (/^jobs:\s*$/.test(line)) { inJobs = true; continue; }
+    if (inJobs && /^\S/.test(line)) { inJobs = false; }
+    if (!inJobs) continue;
+    const m = /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (m) { cur = { name: m[1], body: [] }; jobs.push(cur); continue; }
+    if (cur) cur.body.push(line);
+  }
+  return jobs
+    .filter(j => j.body.some(l => /node\s+(\.\.\/)*scripts\//.test(l)))
+    .filter(j => !j.body.some(l => /uses:\s*actions\/checkout@/.test(l)))
+    .map(j => j.name);
+}
+const allYmls = await Promise.all(['deploy.yml','native.yml','dev.yml'].map(f=>read(join('.github/workflows',f))));
+const missingCheckout = [];
+['deploy.yml','native.yml','dev.yml'].forEach((f,n)=>{
+  for (const j of jobsNeedingCheckout(allYmls[n])) missingCheckout.push(`${f}:${j}`);
+});
+check('Every CI job that runs a repo script checks out the repo first', missingCheckout.length === 0, missingCheckout.join(', '));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

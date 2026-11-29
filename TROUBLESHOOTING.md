@@ -272,6 +272,22 @@ npm run make-key
 Αν προτιμάς το keytool: `sudo apt install openjdk-17-jre-headless` και μετά την
 εντολή του `NATIVE.md` (Τρόπος Β).
 
+## CI: «Cannot find module …/scripts/make-checksums.mjs» στο release job
+
+Το job `release` κατέβαζε τα artifacts αλλά **δεν έκανε `actions/checkout`**. Τα
+artifacts περιέχουν μόνο τα installers — όχι τα scripts του repo. Άρα ο runner
+δεν είχε το `scripts/make-checksums.mjs` και έπεφτε με `MODULE_NOT_FOUND`.
+
+Διορθώθηκε: το `release` job κάνει πλέον `checkout` + `setup-node` **πριν** τρέξει
+οποιοδήποτε script. (Το `dev.yml` το είχε ήδη σωστό.)
+
+Υπάρχει και γενικό audit check που ελέγχει **κάθε** job όλων των workflows: αν
+τρέχει script του repo, πρέπει να έχει checkout. Αν ξεχαστεί σε νέο job, το
+`npm run audit` αποτυγχάνει και σου λέει ποιο job (`native.yml:release`).
+
+**Σημαντικό:** αυτό το σφάλμα σημαίνει ότι το Android APK και τα desktop builds
+**πέτυχαν**. Έμεινε μόνο το ανέβασμα στο Release.
+
 ## CI: Android APK — 9000+ γραμμές και «Received status code 429»
 
 ### Τι σημαίνει

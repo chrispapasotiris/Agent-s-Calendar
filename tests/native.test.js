@@ -237,3 +237,17 @@ test('the summariser recognises a Maven Central 429 and says the code is not at 
     assert.match(out, /ci-mirror\.init\.gradle/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('the release job checks out the repo before running make-checksums', async () => {
+  for (const f of ['native.yml', 'dev.yml']) {
+    const y = await read('.github/workflows/' + f);
+    const release = y.slice(y.indexOf('\n  release:'));
+    assert.match(release, /uses: actions\/checkout@v7/, f + ': release job needs checkout');
+    assert.match(release, /make-checksums\.mjs artifacts/);
+    // checkout must come BEFORE the script RUNS (ignore mentions in comments)
+    const runAt = release.indexOf('run: node scripts/make-checksums.mjs');
+    assert.ok(runAt > 0, f + ': checksum step must run the script');
+    assert.ok(release.indexOf('actions/checkout@') < runAt,
+      f + ': checkout must precede the checksum step');
+  }
+});

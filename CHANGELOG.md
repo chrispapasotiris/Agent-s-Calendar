@@ -6,6 +6,9 @@ rollback να έχει πάντα κάτι έγκυρο να γυρίσει.
 ---
 
 ### Εργαλεία / CI (μετά το 1.2.6, χωρίς αλλαγή στον κώδικα της εφαρμογής)
+- **Διόρθωση `release` job:** έλειπε το `actions/checkout`, άρα το
+  `make-checksums.mjs` δεν υπήρχε στον runner (`MODULE_NOT_FOUND`). Προστέθηκε
+  checkout + setup-node, και γενικό audit check για όλα τα jobs όλων των workflows.
 - **Android CI: αποφυγή του 429 του Maven Central.** Το Central μπλοκάρει τις IP
   των GitHub runners. Προστέθηκε το επίσημο mirror της Google μέσω
   `ci-mirror.init.gradle` και cache στα Gradle dependencies — η επίσημη σύσταση της
