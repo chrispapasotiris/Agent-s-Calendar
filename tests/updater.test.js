@@ -287,3 +287,54 @@ test('update failure message distinguishes offline / network / 404 and shows the
   assert.match(other, /HTTP 500/);
   assert.doesNotMatch(other, /όνομα του repo/);
 });
+
+test('DNS failure on github.io falls back to raw + API mirrors', async () => {
+  const vm = await import('node:vm');
+  const app = await read(`releases/${versions.latest}/app.js`);
+  const start = app.indexOf('function mirrorUrls(');
+  const end = app.indexOf('/** Native builds are bundled');
+  const block = app.slice(start, end);
+  assert.ok(block.includes('async function httpText'));
+
+  function ctxWith(failingHosts) {
+    const calls = [];
+    const ctx = {
+      window: {}, console, atob: s => Buffer.from(s, 'base64').toString('binary'),
+      TextDecoder, Uint8Array, setTimeout, JSON, Math, Error, Promise,
+      httpTextOnce: async url => {
+        calls.push(url);
+        const host = new URL(url).host;
+        if (failingHosts.includes(host)) throw new Error('Αποτυχία σύνδεσης: Unable to resolve host');
+        if (host === 'api.github.com') return { ok: true, status: 200, text: JSON.stringify({ content: Buffer.from('{"latest":"9.9.9"}').toString('base64') }) };
+        return { ok: true, status: 200, text: '{"latest":"9.9.9"}' };
+      },
+    };
+    vm.createContext(ctx); vm.runInContext(block, ctx);
+    return { ctx, calls };
+  }
+
+  // github.io DNS blocked -> raw mirror wins, same manifest
+  const a = ctxWith(['me.github.io']);
+  const r = await a.ctx.httpText('https://me.github.io/Repo/versions.json');
+  assert.equal(JSON.parse(r.text).latest, '9.9.9');
+  assert.ok(a.calls.some(u => u.startsWith('https://raw.githubusercontent.com/me/Repo/main/versions.json')));
+
+  // github.io + raw blocked -> contents API (base64) still works
+  const b = ctxWith(['me.github.io', 'raw.githubusercontent.com']);
+  const r2 = await b.ctx.httpText('https://me.github.io/Repo/versions.json');
+  assert.equal(JSON.parse(r2.text).latest, '9.9.9');
+  assert.ok(b.calls.some(u => u.includes('api.github.com/repos/me/Repo/contents/')));
+
+  // every host down -> throws, never silently "no updates"
+  const c = ctxWith(['me.github.io', 'raw.githubusercontent.com', 'api.github.com']);
+  await assert.rejects(() => c.ctx.httpText('https://me.github.io/Repo/versions.json'));
+
+  // a real 404 is an answer, not a network error: do not hop hosts
+  const d = ctxWith([]);
+  d.ctx.httpTextOnce = async () => ({ ok: false, status: 404, text: '' });
+  const r4 = await d.ctx.httpText('https://me.github.io/Repo/versions.json');
+  assert.equal(r4.status, 404);
+
+  // non-Pages URLs are never mirrored
+  assert.equal(JSON.stringify(ctxWith([]).ctx.mirrorUrls('https://github.com/a/b/releases/download/t/f')), JSON.stringify(['https://github.com/a/b/releases/download/t/f']));
+});

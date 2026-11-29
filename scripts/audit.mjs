@@ -37,6 +37,10 @@ const isAllowed = u => (/^https?:\/\/www\.w3\.org\//.test(u)
   || u.replace(/;$/, '') === 'https://release-assets.githubusercontent.com'
   // Private dev repo: assets are only reachable via the authenticated REST API.
   || u.replace(/;$/, '') === 'https://api.github.com'
+  || u.replace(/;$/, '') === 'https://raw.githubusercontent.com'
+  || /^https:\/\/raw\.githubusercontent\.com\/\$\{owner\}\/\$\{repo\}\/main\/\$\{path\}[`,:]*/.test(u)
+  || /^https:\/\/api\.github\.com\/repos\/\$\{owner\}\/\$\{repo\}\/contents\/\$\{path\}[`,:]*/.test(u)
+  || u.replace(/[`,]*$/, '') === 'https://api.github.com/repos/'
   || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}\$\{suffix\}/.test(u)
   // Ανάκαμψη μετονομασίας: το Pages URL δεν ακολουθεί rename, το API ναι.
   || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}`/.test(u)
@@ -240,6 +244,8 @@ const nativeHttpApp = await read(join(dir, 'app.js'));
 const nativeJava = await read('native/android/plugin/OrbitUpdaterPlugin.java');
 check('Android reads update metadata over native HTTP, not the WebView', /async function httpText/.test(nativeHttpApp) && /plugin\.fetchText\(\{ url \}\)/.test(nativeHttpApp) && /public void fetchText/.test(nativeJava));
 check('Native text fetch pins hosts, re-checks redirects and caps the response', /isAllowedTextUrl/.test(nativeJava) && /setInstanceFollowRedirects\(false\)/.test(nativeJava) && /8 \* 1024 \* 1024/.test(nativeJava));
+
+check('Update metadata survives a blocked github.io DNS (raw + API mirrors)', /function mirrorUrls\(/.test(await read(join(dir, 'app.js'))) && /raw\.githubusercontent\.com/.test(await read(join(dir, 'app.js'))) && /unwrapApiContents/.test(await read(join(dir, 'app.js'))) && /raw\.githubusercontent\.com/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

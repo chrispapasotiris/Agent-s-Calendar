@@ -43,6 +43,13 @@ rollback να έχει πάντα κάτι έγκυρο να γυρίσει.
 
 ---
 
+## 1.3.1
+- Οι ενημερώσεις δεν εξαρτώνται πλέον από έναν μόνο hostname. Αν το DNS της συσκευής
+  δεν αναλύει το `*.github.io` (Private DNS / VPN / ad-blocker / ISP), το manifest
+  διαβάζεται αυτόματα από `raw.githubusercontent.com` ή από το GitHub API.
+- Δύο προσπάθειες ανά host, με σαφές μήνυμα όταν πρόκειται πραγματικά για DNS.
+- Το `raw.githubusercontent.com` προστέθηκε στο allow-list του native plugin και στο CSP.
+
 ## 1.3.0 — Android: οι ενημερώσεις δουλεύουν πραγματικά
 
 **Η πραγματική αιτία του «Failed to fetch»**

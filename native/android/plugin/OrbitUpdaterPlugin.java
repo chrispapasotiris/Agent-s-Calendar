@@ -444,7 +444,12 @@ public class OrbitUpdaterPlugin extends Plugin {
                 result.put("text", bos.toString("UTF-8"));
                 call.resolve(result);
             } catch (Exception e) {
-                call.reject("Αποτυχία σύνδεσης: " + e.getMessage());
+                String msg = String.valueOf(e.getMessage());
+                if (e instanceof java.net.UnknownHostException) {
+                    msg = "Το DNS της συσκευής δεν αναλύει το όνομα (" + msg
+                        + "). Δοκίμασε άλλο δίκτυο ή απενεργοποίησε Private DNS/VPN/ad-blocker.";
+                }
+                call.reject("Αποτυχία σύνδεσης: " + msg);
             } finally {
                 if (connection != null) connection.disconnect();
             }
@@ -455,6 +460,7 @@ public class OrbitUpdaterPlugin extends Plugin {
     private boolean isAllowedTextUrl(String url) {
         if (url == null) return false;
         if (url.startsWith("https://api.github.com/repos/")) return true;
+        if (url.startsWith("https://raw.githubusercontent.com/")) return true;
         if (url.startsWith("https://github.com/") && url.contains("/releases/download/")) return true;
         return url.startsWith("https://") && url.contains(".github.io/");
     }

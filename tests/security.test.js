@@ -32,7 +32,11 @@ test('no external runtime URLs except SVG namespace', async () => {
     || /^https:\/\/\*\.github\.io/.test(u)                                  // CSP connect-src for consent-gated update checks
     || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u) // native installer download
     || u.replace(/;$/, '') === 'https://github.com'                                             // CSP connect-src host for the dev manifest
-    || u.replace(/;$/, '') === 'https://api.github.com'                                         // CSP host: private dev repo REST API
+    || u.replace(/;$/, '') === 'https://api.github.com'
+    || u.replace(/;$/, '') === 'https://raw.githubusercontent.com'                                         // CSP host: private dev repo REST API
+    || /^https:\/\/raw\.githubusercontent\.com\/\$\{owner\}\/\$\{repo\}\/main\/\$\{path\}[`,:]*/.test(u) // DNS fallback mirror
+    || /^https:\/\/api\.github\.com\/repos\/\$\{owner\}\/\$\{repo\}\/contents\/\$\{path\}[`,:]*/.test(u) // DNS fallback mirror
+    || u.replace(/[`,]*$/, '') === 'https://api.github.com/repos/'
     || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}\$\{suffix\}/.test(u)                  // private dev repo asset API
     || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}`/.test(u)                        // rename recovery: read current full_name
     || /^https:\/\/\$\{owner\}\.github\.io\/\$\{name\}\/[`,:]*/.test(u)                          // rename recovery: rebuilt Pages base
