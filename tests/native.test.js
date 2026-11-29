@@ -283,3 +283,20 @@ test('CI downloads only installer artifacts, never the gradle log', async () => 
       f + ': prune must run before hashing');
   }
 });
+
+test('cleanup only removes untracked archives, never keys or project files', async () => {
+  const s = await read('scripts/cleanup.mjs');
+  assert.match(s, /git', \['ls-files'\]/);
+  assert.match(s, /PROTECTED = .*p12/);
+  assert.match(s, /PROTECTED_DIRS/);
+  assert.match(s, /tracked\.has\(e\.name\)/);
+  assert.match(s, /--delete/);
+  // dry-run by default
+  assert.match(s, /Δεν έσβησα τίποτα/);
+  const pkg = JSON.parse(await read('package.json'));
+  assert.equal(pkg.scripts.cleanup, 'node scripts/cleanup.mjs');
+  const doc = await read('HOUSEKEEPING.md');
+  assert.match(doc, /orbit-keys/);
+  assert.match(doc, /ΕΚΤΟΣ/);
+  assert.match(doc, /releases\//);
+});

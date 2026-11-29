@@ -349,3 +349,9 @@ git tag dev-1.2.6 && git push origin dev-1.2.6
 ## Ιστορικό εκδόσεων
 
 Δες το **[CHANGELOG.md](CHANGELOG.md)**.
+
+## Συντήρηση
+
+Για το τι κρατάς και τι σβήνεις (Downloads, `orbit-keys`, παλιά zip) δες το
+[`HOUSEKEEPING.md`](HOUSEKEEPING.md). Σύντομα: `npm run cleanup` δείχνει τα σκουπίδια,
+`npm run cleanup -- --delete` τα σβήνει.

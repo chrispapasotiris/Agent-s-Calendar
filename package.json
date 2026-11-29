@@ -13,7 +13,8 @@
     "keys": "node scripts/find-keystores.mjs",
     "keys:fix": "node scripts/find-keystores.mjs --fix",
     "make-key": "node scripts/make-signing-key.mjs",
-    "check-dev-token": "node scripts/check-dev-token.mjs"
+    "check-dev-token": "node scripts/check-dev-token.mjs",
+    "cleanup": "node scripts/cleanup.mjs"
   },
   "engines": {
     "node": ">=20"

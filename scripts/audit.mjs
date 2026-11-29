@@ -195,6 +195,9 @@ const ensureDev = await read('scripts/ensure-dev-repo.mjs');
 check('An empty private dev repo is initialised before publishing releases', /contents\/README\.md/.test(ensureDev) && /409/.test(ensureDev) && /after\.status === 200/.test(ensureDev) && /ensure-dev-repo\.mjs/.test(await read('.github/workflows/dev.yml')));
 check('Dev publishing never masks a failed release create behind an upload', !/\|\| gh release upload/.test(await read('.github/workflows/dev.yml')));
 
+const cleanupSrc = await read('scripts/cleanup.mjs');
+check('Cleanup is dry-run by default and protects keys and tracked files', /--delete/.test(cleanupSrc) && /PROTECTED/.test(cleanupSrc) && /tracked\.has/.test(cleanupSrc) && /ls-files/.test(cleanupSrc));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

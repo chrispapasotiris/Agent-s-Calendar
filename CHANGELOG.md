@@ -6,6 +6,9 @@ rollback να έχει πάντα κάτι έγκυρο να γυρίσει.
 ---
 
 ### Εργαλεία / CI (μετά το 1.2.6, χωρίς αλλαγή στον κώδικα της εφαρμογής)
+- **`HOUSEKEEPING.md` + `npm run cleanup`**: οδηγός και ασφαλές script για καθάρισμα.
+  Σβήνει μόνο untracked zip/patch/installers, dry-run από προεπιλογή, και προστατεύει
+  κλειδιά, `.git` και `releases/`.
 - **Διόρθωση «Repository is empty»:** το GitHub δεν επιτρέπει releases σε repo
   χωρίς commits. Το `ensure-dev-repo.mjs` αρχικοποιεί το άδειο ιδιωτικό repo με ένα
   README (μόνο όταν είναι άδειο) και επιβεβαιώνει το commit. Το `create || upload`
