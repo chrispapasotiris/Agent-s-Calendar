@@ -134,7 +134,7 @@ backup** που αποθήκευσες σε φάκελο/Drive σε προστα
 
 ## 6. Ασφάλεια κώδικα
 
-Ελέγχονται αυτόματα σε κάθε commit (`npm run audit`, 48 έλεγχοι):
+Ελέγχονται αυτόματα σε κάθε commit (`npm run audit`, 49 έλεγχοι):
 
 - Αυστηρό CSP, χωρίς `unsafe-eval`, χωρίς inline scripts.
 - Καθόλου `eval`, `new Function`, `document.write`.

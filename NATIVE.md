@@ -59,7 +59,7 @@ chmod +x Orbit-Calendar-*.AppImage
 
 ```bash
 # Πρόσεξε το όνομα: τα .deb λέγονται amd64, όχι x86_64.
-sudo apt install ./Orbit-Calendar-1.2.1-linux-amd64.deb
+sudo apt install ./Orbit-Calendar-1.2.2-linux-amd64.deb
 ```
 
 Αν το `apt` πει «Unsupported file», το αρχείο δεν υπάρχει με αυτό ακριβώς το

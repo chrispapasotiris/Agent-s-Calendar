@@ -89,6 +89,7 @@ check('Install permission is explained before the system warning', /function exp
 check('Feedback never leaks event content', !/events:/.test(await read(join(dir,'feedback.js'))) && /Ποτέ/.test(updApp) && /function buildDiagnostics/.test(await read(join(dir,'feedback.js'))));
 check('Feedback transport is honest about not being wired yet', /sent: false, reason: 'not-configured'/.test(await read(join(dir,'feedback.js'))) && /Η αποστολή δεν είναι ενεργή ακόμη/.test(updApp));
 check('Developer roadmap is present and sanitized', /function openRoadmap/.test(updApp) && /function normalizeRoadmap/.test(await read(join(dir,'feedback.js'))));
+check('A new native bundle boots its own release (web stays consent-gated)', /var isNative = !!\(window\.Capacitor \|\| location\.protocol === 'file:'\)/.test(boot) && /bundledDefault/.test(boot) && /if \(isNative && bundledChanged/.test(boot));
 check('A noncommercial license is shipped', (await read('LICENSE')).includes('PolyForm Noncommercial License 1.0.0') && /Required Notice:/.test(await read('LICENSE')));
 
 let fail = 0;

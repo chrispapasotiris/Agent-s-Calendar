@@ -3,7 +3,7 @@
      Active version + last-known-good history are stored locally, so a broken
      future release can never strand the user: this shell offers cached rollback. */
   (function () {
-    var DEFAULT_VERSION = '1.2.1';
+    var DEFAULT_VERSION = '1.2.2';
     var KEY = 'orbit.release.v1';
     function valid(v){ return /^\d+\.\d+\.\d+$/.test(v || ''); }
     function readState(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } }
@@ -12,12 +12,26 @@
     var version = valid(state.active) ? state.active : DEFAULT_VERSION;
     var previous = valid(state.previous) ? state.previous : null;
     var history = Array.isArray(state.history) ? state.history.filter(valid) : [];
-    writeState({ active: version, previous: previous, history: history, bootedAt: state.bootedAt || null });
+
+    /* Installing a new native package (APK/deb/exe) IS the user's consent to run
+       the release bundled inside it. Without this, the stored "active" version
+       from the old install kept booting the OLD release forever, because every
+       native bundle ships all historical releases and userData survives upgrades.
+       Web/PWA is deliberately excluded: there, switching releases must stay
+       behind the explicit in-app update consent. */
+    var isNative = !!(window.Capacitor || location.protocol === 'file:');
+    var bundledChanged = state.bundledDefault !== DEFAULT_VERSION;
+    if (isNative && bundledChanged && version !== DEFAULT_VERSION) {
+      if (valid(version) && history.indexOf(version) === -1) history.unshift(version);
+      previous = valid(version) ? version : previous;
+      version = DEFAULT_VERSION;
+    }
+    writeState({ active: version, previous: previous, history: history.slice(0,8), bootedAt: state.bootedAt || null, bundledDefault: DEFAULT_VERSION, lastGood: state.lastGood || null });
     window.OrbitRelease = {
       version: version, previous: previous, history: history, defaultVersion: DEFAULT_VERSION,
       getState: readState,
       markGood: function(){ var s=readState(); s.bootedAt=new Date().toISOString(); s.lastGood=version; writeState(s); },
-      activate: function(next){ var s=readState(); var h=(s.history||[]).filter(function(v){return v!==next && v!==s.active;}); if(s.active) h.unshift(s.active); writeState({active:next,previous:s.active||null,history:h.slice(0,8),lastGood:s.lastGood||null,bootedAt:null}); location.reload(); },
+      activate: function(next){ var s=readState(); var h=(s.history||[]).filter(function(v){return v!==next && v!==s.active;}); if(s.active) h.unshift(s.active); writeState({active:next,previous:s.active||null,history:h.slice(0,8),lastGood:s.lastGood||null,bootedAt:null,bundledDefault:DEFAULT_VERSION}); location.reload(); },
       rollback: function(){ var s=readState(); var target=s.previous || (s.history||[])[0] || DEFAULT_VERSION; this.activate(target); }
     };
     function showRecovery(message){
