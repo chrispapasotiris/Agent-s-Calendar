@@ -59,7 +59,7 @@ chmod +x Orbit-Calendar-*.AppImage
 
 ```bash
 # Πρόσεξε το όνομα: τα .deb λέγονται amd64, όχι x86_64.
-sudo apt install ./Orbit-Calendar-1.2.2-linux-amd64.deb
+sudo apt install ./Orbit-Calendar-1.2.4-linux-amd64.deb
 ```
 
 Αν το `apt` πει «Unsupported file», το αρχείο δεν υπάρχει με αυτό ακριβώς το
@@ -211,7 +211,7 @@ cd native/android && ORBIT_CHANNEL=dev npm run sync
 
 | Plugin | Τι κάνει |
 |---|---|
-| `OrbitUpdater` | Κατεβάζει το APK μέσα στην εφαρμογή, δείχνει πρόοδο στις ειδοποιήσεις, το εγκαθιστά μέσω FileProvider |
+| `OrbitUpdater` | Κατεβάζει το APK μέσα στην εφαρμογή, το επαληθεύει, δείχνει πρόοδο στις ειδοποιήσεις και το εγκαθιστά μέσω **PackageInstaller session** (όχι content:// URI, που έχανε την άδεια ανάγνωσης και προκαλούσε «πρόβλημα ανάλυσης πακέτου») |
 | `OrbitFiles` | Αποθηκεύει backups/`.orbitsync`/ICS μέσω Storage Access Framework και **επαληθεύει τα bytes με SHA-256** |
 | `LocalNotifications` | Υπενθυμίσεις συστήματος, ξεχωριστό channel ανά ήχο |
 

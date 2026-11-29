@@ -1,0 +1,164 @@
+/* Orbit Sync 1.0 — serverless, encrypted, expiring sync packages.
+ * No URLs are opened from QR content. QR text is only accepted with the
+ * ORBIT1 prefix, then authenticated/decrypted with a short human code.
+ * AES-256-GCM + PBKDF2-SHA256. Optional gzip when CompressionStream exists.
+ */
+import { normalizeEvent } from './core.js';
+
+export const SYNC_PREFIX = 'ORBIT1';
+export const SYNC_TTL_MS = 10 * 60 * 1000;
+export const CHUNK_SIZE = 480;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const subtle = () => (globalThis.crypto?.subtle || null);
+const rand = n => { const a = new Uint8Array(n); globalThis.crypto.getRandomValues(a); return a; };
+
+export function b64uEncode(bytes) {
+  let s = ''; for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+export function b64uDecode(str) {
+  const s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(s + '='.repeat((4 - s.length % 4) % 4));
+  const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+export function generateSyncCode(len = 8) {
+  const a = rand(len); let s = ''; for (const b of a) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return s.slice(0, 4) + '-' + s.slice(4);
+}
+export function normalizeSyncCode(code) { return String(code || '').toUpperCase().replace(/[^A-Z2-9]/g, ''); }
+
+/** Short, non-reversible fingerprint of (salt, code).
+ *  Lets us tell "wrong code" apart from "the QR was misread/corrupted",
+ *  which previously both surfaced as the same misleading message. */
+export async function codeCheck(code, salt) {
+  const s = subtle(); if (!s) return '';
+  const data = new Uint8Array(salt.length + normalizeSyncCode(code).length);
+  data.set(salt, 0);
+  data.set(enc.encode(normalizeSyncCode(code)), salt.length);
+  const digest = new Uint8Array(await s.digest('SHA-256', data));
+  return b64uEncode(digest.slice(0, 6));
+}
+
+async function deriveKey(code, salt) {
+  const s = subtle(); if (!s) throw new Error('Το Web Crypto δεν υποστηρίζεται σε αυτό το περιβάλλον.');
+  const base = await s.importKey('raw', enc.encode(normalizeSyncCode(code)), 'PBKDF2', false, ['deriveKey']);
+  return s.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function compress(bytes) {
+  if (typeof CompressionStream === 'undefined') return { enc: 'raw', bytes };
+  const cs = new CompressionStream('gzip');
+  const stream = new Blob([bytes]).stream().pipeThrough(cs);
+  const buf = await new Response(stream).arrayBuffer();
+  return { enc: 'gzip', bytes: new Uint8Array(buf) };
+}
+async function decompress(bytes, encoding) {
+  if (encoding === 'raw') return bytes;
+  if (typeof DecompressionStream === 'undefined') throw new Error('Το αρχείο απαιτεί gzip αποσυμπίεση.');
+  const ds = new DecompressionStream('gzip');
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  const buf = await new Response(stream).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+/** Create an encrypted sync payload plus the human code that unlocks it. */
+export async function createSyncPackage(events, { ttlMs = SYNC_TTL_MS, deviceName = '' } = {}) {
+  const clean = events.map(normalizeEvent);
+  const code = generateSyncCode();
+  const salt = rand(16), iv = rand(12);
+  const now = Date.now();
+  const plaintext = enc.encode(JSON.stringify({ app: 'orbit', v: 1, iat: now, exp: now + ttlMs, device: String(deviceName).slice(0, 60), events: clean }));
+  const packed = await compress(plaintext);
+  const key = await deriveKey(code, salt);
+  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, key, packed.bytes));
+  const envelope = { v: 1, alg: 'A256GCM', enc: packed.enc, iat: now, exp: now + ttlMs, salt: b64uEncode(salt), iv: b64uEncode(iv), ct: b64uEncode(ct), count: clean.length, check: await codeCheck(code, salt) };
+  const payload = SYNC_PREFIX + '.' + b64uEncode(enc.encode(JSON.stringify(envelope)));
+  return { code, payload, expiresAt: now + ttlMs, count: clean.length, chunks: chunkPayload(payload) };
+}
+
+export function chunkPayload(payload, size = CHUNK_SIZE) {
+  const id = b64uEncode(rand(6));
+  const parts = []; for (let i = 0; i < payload.length; i += size) parts.push(payload.slice(i, i + size));
+  return parts.map((data, i) => `${SYNC_PREFIX}:${id}:${i + 1}/${parts.length}:${data}`);
+}
+export function parseSyncChunk(text) {
+  const m = /^ORBIT1:([A-Za-z0-9_-]+):(\d+)\/(\d+):([\s\S]+)$/.exec(String(text || '').trim());
+  if (!m) return null;
+  const index = +m[2], total = +m[3];
+  if (index < 1 || total < 1 || index > total || total > 512) return null;
+  return { id: m[1], index, total, data: m[4] };
+}
+export class ChunkCollector {
+  constructor() { this.sessions = new Map(); }
+  add(text) {
+    const c = parseSyncChunk(text); if (!c) return null;
+    // Bound memory: drop stale/extra sessions so endless scanning cannot grow unbounded.
+    const cutoff = Date.now() - 15 * 60 * 1000;
+    for (const [k, v] of this.sessions) if (v.createdAt < cutoff) this.sessions.delete(k);
+    if (this.sessions.size >= 8 && !this.sessions.has(c.id)) {
+      const oldest = [...this.sessions.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0];
+      if (oldest) this.sessions.delete(oldest[0]);
+    }
+    let s = this.sessions.get(c.id);
+    if (!s || s.total !== c.total) { s = { total: c.total, parts: new Map(), createdAt: Date.now() }; this.sessions.set(c.id, s); }
+    s.parts.set(c.index, c.data);
+    if (s.parts.size === s.total) {
+      let payload = ''; for (let i = 1; i <= s.total; i++) payload += s.parts.get(i) || '';
+      this.sessions.delete(c.id);
+      return { complete: true, payload, received: s.total, total: s.total };
+    }
+    return { complete: false, received: s.parts.size, total: s.total };
+  }
+}
+
+/** Decrypt + validate a sync payload. Throws on bad code, expiry, tampering. */
+export async function openSyncPackage(payload, code) {
+  const raw = String(payload || '').trim();
+  if (!raw.startsWith(SYNC_PREFIX + '.')) throw new Error('Δεν είναι έγκυρο πακέτο Orbit Sync.');
+  let envelope;
+  try { envelope = JSON.parse(dec.decode(b64uDecode(raw.slice(SYNC_PREFIX.length + 1)))); }
+  catch { throw new Error('Κατεστραμμένο πακέτο συγχρονισμού.'); }
+  if (envelope.v !== 1 || envelope.alg !== 'A256GCM') throw new Error('Άγνωστη μορφή πακέτου.');
+  if (Date.now() > Number(envelope.exp)) throw new Error('Το πακέτο συγχρονισμού έχει λήξει. Δημιούργησε νέο QR.');
+  const salt = b64uDecode(envelope.salt), iv = b64uDecode(envelope.iv), ct = b64uDecode(envelope.ct);
+  if (!normalizeSyncCode(code)) throw new Error('Βάλε τον κωδικό που δείχνει η άλλη συσκευή.');
+  // Verify the code independently of decryption, so the message is accurate.
+  if (envelope.check) {
+    const actual = await codeCheck(code, salt);
+    if (actual !== envelope.check) {
+      const e = new Error('Ο κωδικός δεν ταιριάζει με αυτό το πακέτο. Έλεγξε τα γράμματα/ψηφία — προσοχή: δεν χρησιμοποιούνται I, O, 0 και 1. Αν η άλλη συσκευή ξανάνοιξε την Αποστολή, ο κωδικός άλλαξε.');
+      e.code = 'bad-code';
+      throw e;
+    }
+  }
+  const key = await deriveKey(code, salt);
+  let packed;
+  try { packed = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv }, key, ct)); }
+  catch {
+    const e = new Error('Ο κωδικός είναι σωστός αλλά το πακέτο είναι αλλοιωμένο — μάλλον το QR διαβάστηκε ελλιπώς. Ξανασκάναρε ή χρησιμοποίησε «Αρχείο για PC».');
+    e.code = 'corrupt-payload';
+    throw e;
+  }
+  const plain = await decompress(packed, envelope.enc);
+  let data; try { data = JSON.parse(dec.decode(plain)); } catch { throw new Error('Μη αναγνώσιμα δεδομένα συγχρονισμού.'); }
+  if (data.app !== 'orbit' || !Array.isArray(data.events)) throw new Error('Μη έγκυρα δεδομένα Orbit.');
+  if (Date.now() > Number(data.exp)) throw new Error('Το πακέτο συγχρονισμού έχει λήξει.');
+  const events = data.events.map(normalizeEvent);
+  return { events, createdAt: data.iat, expiresAt: data.exp, device: data.device || '', count: events.length };
+}
+
+/** Merge strategy: newer updatedAt wins; returns statistics. */
+export function planMerge(existing, incoming) {
+  const byId = new Map(existing.map(e => [e.id, e]));
+  const toSave = []; let added = 0, updated = 0, skipped = 0;
+  for (const e of incoming) {
+    const old = byId.get(e.id);
+    if (!old) { toSave.push(e); added++; }
+    else if (new Date(e.updatedAt).getTime() > new Date(old.updatedAt).getTime()) { toSave.push(e); updated++; }
+    else skipped++;
+  }
+  return { toSave, added, updated, skipped };
+}

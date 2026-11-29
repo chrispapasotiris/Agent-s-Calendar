@@ -3,8 +3,12 @@ package app.orbit.calendar;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 
@@ -18,9 +22,12 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.util.List;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipEntry;
 import java.net.HttpURLConnection;
@@ -79,23 +86,20 @@ public class OrbitUpdaterPlugin extends Plugin {
         }
         if (done && lastApk != null) {
             try {
-                builder.setContentIntent(installPendingIntent(lastApk));
+                // Reopen the app; the update panel offers the verified install.
+                Intent open = getContext().getPackageManager()
+                    .getLaunchIntentForPackage(getContext().getPackageName());
+                if (open != null) {
+                    open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    int f = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f |= PendingIntent.FLAG_IMMUTABLE;
+                    builder.setContentIntent(PendingIntent.getActivity(getContext(), 2, open, f));
+                }
             } catch (Exception ignored) { }
         }
         try {
             notificationManager().notify(NOTIFICATION_ID, builder.build());
         } catch (SecurityException ignored) { }
-    }
-
-    private PendingIntent installPendingIntent(File apk) {
-        Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".orbitupdater", apk);
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(uri, "application/vnd.android.package-archive");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-        return PendingIntent.getActivity(getContext(), 1, intent, flags);
     }
 
     private boolean isAllowedUrl(String url) {
@@ -308,24 +312,165 @@ public class OrbitUpdaterPlugin extends Plugin {
         call.resolve(result);
     }
 
+    /**
+     * Install via a PackageInstaller session.
+     *
+     * Why not ACTION_VIEW + FileProvider: that path hands the installer a
+     * content:// URI whose read grant is frequently lost when the Intent is
+     * started from an application context with FLAG_ACTIVITY_NEW_TASK. The
+     * installer then cannot read the bytes and reports the misleading
+     * "There was a problem parsing the package" — even though the APK is
+     * perfectly valid (which our own validation had already confirmed).
+     *
+     * A session streams the bytes straight into the system installer, so there
+     * is no URI, no grant, and no FileProvider involved. It also reports the
+     * REAL failure reason instead of a generic parse error.
+     */
     @PluginMethod
-    public void install(PluginCall call) {
+    public void install(final PluginCall call) {
         if (lastApk == null || !lastApk.exists()) {
             call.reject("Δεν υπάρχει κατεβασμένη ενημέρωση.");
             return;
         }
         try {
-            // Re-validate: storage could have changed since the download.
             validateApk(lastApk, lastApk.length());
+        } catch (Exception ex) {
+            call.reject(ex.getMessage());
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            installViaIntent(call);
+            return;
+        }
+        try {
+            final PackageInstaller installer = getContext().getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setSize(lastApk.length());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            }
+            final int sessionId = installer.createSession(params);
+            PackageInstaller.Session session = installer.openSession(sessionId);
+            try {
+                OutputStream out = session.openWrite("orbit-update", 0, lastApk.length());
+                FileInputStream in = new FileInputStream(lastApk);
+                try {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                    out.flush();
+                    session.fsync(out);
+                } finally {
+                    try { in.close(); } catch (Exception ignored) { }
+                    try { out.close(); } catch (Exception ignored) { }
+                }
+
+                final String action = getContext().getPackageName() + ".ORBIT_INSTALL_STATUS";
+                Intent statusIntent = new Intent(action);
+                statusIntent.setPackage(getContext().getPackageName());
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                PendingIntent pi = PendingIntent.getBroadcast(getContext(), sessionId, statusIntent, flags);
+
+                BroadcastReceiver receiver = new BroadcastReceiver() {
+                    @Override public void onReceive(Context ctx, Intent intent) {
+                        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
+                        String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                            // The system needs the user to confirm. This is the
+                            // normal, expected path for a sideloaded update.
+                            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                            if (confirm != null) {
+                                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                try { getContext().startActivity(confirm); } catch (Exception ignored) { }
+                            }
+                            return; // keep the receiver: the final result comes next
+                        }
+                        try { getContext().unregisterReceiver(this); } catch (Exception ignored) { }
+                        JSObject ev = new JSObject();
+                        if (status == PackageInstaller.STATUS_SUCCESS) {
+                            notificationManager().cancel(NOTIFICATION_ID);
+                            ev.put("installed", true);
+                            notifyListeners("installed", ev);
+                        } else {
+                            ev.put("installed", false);
+                            ev.put("status", status);
+                            ev.put("message", humanInstallError(status, message));
+                            notifyListeners("installFailed", ev);
+                        }
+                    }
+                };
+                IntentFilter filter = new IntentFilter(action);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    // Must be EXPORTED: on Android 13+ the status broadcast is
+                    // delivered by the system installer (a different package).
+                    // RECEIVER_NOT_EXPORTED silently drops it, so the install
+                    // would appear to hang with no result. The action is
+                    // package-scoped and we only read status extras from it.
+                    getContext().registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+                } else {
+                    getContext().registerReceiver(receiver, filter);
+                }
+
+                session.commit(pi.getIntentSender());
+                session.close();
+                notificationManager().cancel(NOTIFICATION_ID);
+                JSObject result = new JSObject();
+                result.put("started", true);
+                result.put("method", "session");
+                call.resolve(result);
+            } catch (Exception inner) {
+                try { session.abandon(); } catch (Exception ignored) { }
+                throw inner;
+            }
+        } catch (Exception ex) {
+            // Older/odd devices: fall back to the classic Intent, but grant the
+            // URI permission explicitly to every handler instead of relying on
+            // the Intent flag alone.
+            installViaIntent(call);
+        }
+    }
+
+    private String humanInstallError(int status, String raw) {
+        switch (status) {
+            case PackageInstaller.STATUS_FAILURE_BLOCKED:
+                return "Η εγκατάσταση μπλοκαρίστηκε από τη συσκευή (πολιτική ασφαλείας ή άγνωστες πηγές).";
+            case PackageInstaller.STATUS_FAILURE_CONFLICT:
+                return "Η υπογραφή ή το όνομα πακέτου συγκρούεται με την εγκατεστημένη εφαρμογή. Χρειάζεται απεγκατάσταση μία φορά.";
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
+                return "Το πακέτο δεν είναι συμβατό με αυτή τη συσκευή ή την έκδοση Android.";
+            case PackageInstaller.STATUS_FAILURE_INVALID:
+                return "Το πακέτο δεν είναι έγκυρο APK.";
+            case PackageInstaller.STATUS_FAILURE_STORAGE:
+                return "Δεν υπάρχει αρκετός αποθηκευτικός χώρος.";
+            case PackageInstaller.STATUS_FAILURE_ABORTED:
+                return "Η εγκατάσταση ακυρώθηκε.";
+            default:
+                return "Η εγκατάσταση απέτυχε" + (raw == null || raw.isEmpty() ? "." : ": " + raw);
+        }
+    }
+
+    /** Legacy path. Grants read access explicitly, which the flag alone misses. */
+    private void installViaIntent(PluginCall call) {
+        try {
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".orbitupdater", lastApk);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            // The grant must reach the actual installer package, not just be
+            // requested on the Intent.
+            List<android.content.pm.ResolveInfo> handlers = getContext().getPackageManager()
+                .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
+            for (android.content.pm.ResolveInfo ri : handlers) {
+                getContext().grantUriPermission(ri.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
             getContext().startActivity(intent);
             notificationManager().cancel(NOTIFICATION_ID);
             JSObject result = new JSObject();
             result.put("started", true);
+            result.put("method", "intent");
             call.resolve(result);
         } catch (Exception ex) {
             call.reject("Δεν ξεκίνησε η εγκατάσταση: " + ex.getMessage());

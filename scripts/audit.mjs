@@ -90,6 +90,11 @@ check('Feedback never leaks event content', !/events:/.test(await read(join(dir,
 check('Feedback transport is honest about not being wired yet', /sent: false, reason: 'not-configured'/.test(await read(join(dir,'feedback.js'))) && /Η αποστολή δεν είναι ενεργή ακόμη/.test(updApp));
 check('Developer roadmap is present and sanitized', /function openRoadmap/.test(updApp) && /function normalizeRoadmap/.test(await read(join(dir,'feedback.js'))));
 check('A new native bundle boots its own release (web stays consent-gated)', /var isNative = !!\(window\.Capacitor \|\| location\.protocol === 'file:'\)/.test(boot) && /bundledDefault/.test(boot) && /if \(isNative && bundledChanged/.test(boot));
+check('Android installs through a PackageInstaller session', /MODE_FULL_INSTALL/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')) && /session\.commit\(pi\.getIntentSender\(\)\)/.test(await read('native/android/plugin/OrbitUpdaterPlugin.java')));
+check('Stopping the camera fully releases the capture device', /video\.srcObject = null/.test(updApp) && /removeAttribute\('src'\)/.test(updApp) && /stopCam\(true\)/.test(updApp));
+check('Sync QR is large and error-corrected enough to scan', /window\.qrcode\(0, 'M'\)/.test(updApp) && /Math\.max\(4, Math\.floor\(target/.test(updApp));
+check('Sync distinguishes a wrong code from a damaged scan', /e\.code = 'bad-code'/.test(await read(join(dir,'sync.js'))) && /e\.code = 'corrupt-payload'/.test(await read(join(dir,'sync.js'))));
+check('Single-chunk sync hides the dead QR navigation buttons', /const multi = pkg\.chunks\.length > 1;/.test(updApp) && /b\.hidden = !multi;/.test(updApp));
 check('A noncommercial license is shipped', (await read('LICENSE')).includes('PolyForm Noncommercial License 1.0.0') && /Required Notice:/.test(await read('LICENSE')));
 
 let fail = 0;

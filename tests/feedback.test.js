@@ -167,6 +167,47 @@ test('the install permission is explained before Android shows its warning', asy
   assert.match(app, /Η άδεια δίνεται μία φορά/);
 });
 
+test('REGRESSION: Android installs via a PackageInstaller session, not a content URI', async () => {
+  const java = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  // The parse-error dialog came from the installer being unable to read the
+  // content:// URI. A session streams bytes directly, so no grant can be lost.
+  assert.match(java, /getPackageInstaller\(\)/);
+  assert.match(java, /MODE_FULL_INSTALL/);
+  assert.match(java, /session\.openWrite\("orbit-update"/);
+  assert.match(java, /session\.fsync\(out\)/);
+  assert.match(java, /session\.commit\(pi\.getIntentSender\(\)\)/);
+  assert.match(java, /STATUS_PENDING_USER_ACTION/);
+  assert.match(java, /session\.abandon\(\)/);
+  // Android 13+ delivers the status from the system package: NOT_EXPORTED
+  // would silently drop it and the install would look stuck.
+  assert.match(java, /Context\.RECEIVER_EXPORTED/);
+  assert.doesNotMatch(java, /Context\.RECEIVER_NOT_EXPORTED/);
+});
+
+test('install failures report a real reason, not a generic parse error', async () => {
+  const java = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  assert.match(java, /private String humanInstallError\(/);
+  for (const c of ['STATUS_FAILURE_BLOCKED','STATUS_FAILURE_CONFLICT','STATUS_FAILURE_INCOMPATIBLE','STATUS_FAILURE_INVALID','STATUS_FAILURE_STORAGE','STATUS_FAILURE_ABORTED']) {
+    assert.match(java, new RegExp(c));
+  }
+  assert.match(java, /notifyListeners\("installFailed", ev\)/);
+  assert.match(java, /notifyListeners\("installed", ev\)/);
+});
+
+test('the legacy Intent fallback grants the URI to each handler explicitly', async () => {
+  const java = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  const fn = java.split('private void installViaIntent(PluginCall call) {')[1].split('\n    }')[0];
+  assert.match(fn, /queryIntentActivities/);
+  assert.match(fn, /grantUriPermission\(ri\.activityInfo\.packageName, uri/);
+});
+
+test('the app surfaces install success and failure from the plugin', async () => {
+  const app = await readFile(join(rel, 'app.js'), 'utf8');
+  assert.match(app, /addListener\('installed'/);
+  assert.match(app, /addListener\('installFailed'/);
+  assert.match(app, /Επιβεβαίωσε στο παράθυρο του Android/);
+});
+
 test('the ready panel reports that the APK was verified', async () => {
   const app = await readFile(join(rel, 'app.js'), 'utf8');
   assert.match(app, /επαληθεύτηκε ότι είναι έγκυρο APK/);

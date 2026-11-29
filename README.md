@@ -62,11 +62,11 @@
 cd "$(xdg-user-dir DOWNLOAD)"
 
 # .deb (Ubuntu / Debian / Mint) — πρόσεξε: το όνομα λέει amd64, όχι x86_64
-sudo apt install ./Orbit-Calendar-1.2.2-linux-amd64.deb
+sudo apt install ./Orbit-Calendar-1.2.4-linux-amd64.deb
 
 # ή AppImage — αυτό λέει x86_64
-chmod +x Orbit-Calendar-1.2.2-linux-x86_64.AppImage
-./Orbit-Calendar-1.2.2-linux-x86_64.AppImage
+chmod +x Orbit-Calendar-1.2.4-linux-x86_64.AppImage
+./Orbit-Calendar-1.2.4-linux-x86_64.AppImage
 ```
 
 > **Αν το `apt` πει «Unsupported file»**, σχεδόν πάντα σημαίνει ότι το αρχείο δεν υπάρχει
@@ -254,8 +254,8 @@ gio set ~/Desktop/orbit-calendar.desktop metadata::trusted true
 git clone https://github.com/Agent-s-Calendar/Agent-s-Calendar.git
 cd Agent-s-Calendar
 
-npm test              # 123 tests
-npm run audit         # 49 static security/offline checks
+npm test              # 142 tests
+npm run audit         # 54 static security/offline checks
 npm run serve         # http://localhost:8080
 ```
 
@@ -276,7 +276,7 @@ releases/<έκδοση>/      αμετάβλητες εκδόσεις (ο κώδ
 native/android/         Capacitor wrapper + plugins (updater, files)
 native/desktop/         Electron wrapper
 scripts/                audit, νέα έκδοση, εικονίδια, dev manifest
-tests/                  123 tests
+tests/                  142 tests
 ```
 
 Οι φάκελοι `releases/` είναι **αμετάβλητοι**: δεν διορθώνεις ποτέ μια δημοσιευμένη
@@ -285,11 +285,12 @@ tests/                  123 tests
 ### Νέα έκδοση
 
 ```bash
-npm run release -- 1.2.1 "Τι άλλαξε"
+npm run release -- 1.2.4 "Τι άλλαξε"
+npm run integrity     # αν επεξεργαστείς αρχεία της νέας έκδοσης
 npm test && npm run audit
 git add -A && git commit -m "release 1.2.1"
 git push origin main
-git tag native-1.2.1 && git push origin native-1.2.1
+git tag native-1.2.4 && git push origin native-1.2.4
 ```
 
 ### Dev build

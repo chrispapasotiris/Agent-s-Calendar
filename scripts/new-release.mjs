@@ -59,7 +59,17 @@ const ordered = [...newFiles.filter(f => !f.startsWith('sounds/')), ...newFiles.
 swSrc = swSrc.replace(/const RELEASE_FILES = \[[\s\S]*?\];/,
   `const RELEASE_FILES = ${JSON.stringify(ordered)};`);
 await writeFile(swPath, swSrc);
-console.log(`✔ Release ${version} created from ${latest}. versions.json + bootstrap updated.`);
+// Keep the native wrapper versions in lockstep, otherwise the native tests
+// fail on every release and the APK/installer reports the previous version.
+for (const rel of ['native/android/package.json', 'native/desktop/package.json']) {
+  const p = join(root, rel);
+  try {
+    const pkg = JSON.parse(await readFile(p, 'utf8'));
+    pkg.version = version;
+    await writeFile(p, JSON.stringify(pkg, null, 2) + '\n');
+  } catch { /* wrapper missing in a trimmed checkout */ }
+}
+console.log(`✔ Release ${version} created from ${latest}. versions.json + bootstrap + native wrappers updated.`);
 console.log('  Next: git add -A && git commit -m "release ' + version + '" && git push');
 
 async function readManifestSafe() { try { return JSON.parse(await readFile(join(root, 'versions.json'), 'utf8')); } catch { return { releases: [] }; } }
