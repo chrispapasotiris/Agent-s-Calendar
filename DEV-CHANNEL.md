@@ -77,6 +77,20 @@ shell history, δεν γράφεται σε αρχείο) και σου λέει
 
 Στέλνει το token **μόνο** στο `api.github.com`, πουθενά αλλού.
 
+### Το «Repository is empty» διορθώνεται αυτόματα
+
+Το GitHub **δεν επιτρέπει release σε repo χωρίς commits**. Το ιδιωτικό repo το
+φτιάχνουμε άδειο επίτηδες (κρατά μόνο releases, όχι κώδικα), οπότε το πρώτο
+`gh release create` αποτύγχανε με `HTTP 422 … Repository is empty`.
+
+Το CI τρέχει πλέον το `scripts/ensure-dev-repo.mjs`, που δημιουργεί **ένα αρχικό
+README** μέσω του API **μόνο αν το repo είναι άδειο**, και επιβεβαιώνει ότι όντως
+μπήκε commit. Αν υπάρχουν ήδη commits, δεν κάνει τίποτα. Δεν σβήνει τίποτα.
+
+Επίσης το «create || upload» αντικαταστάθηκε με έλεγχο `gh release view`: αν το
+release υπάρχει γίνεται upload, αλλιώς create. Το παλιό σχήμα έκρυβε το
+πραγματικό σφάλμα του create πίσω από ένα ασαφές «release not found».
+
 ### Μπορείς να βάλεις σκέτο το όνομα του repo
 
 Το `ORBIT_DEV_REPO` δέχεται **και τα δύο**:

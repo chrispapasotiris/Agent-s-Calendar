@@ -212,3 +212,21 @@ test('dev repo accepts a bare repo name and never hides the API error', async ()
   // the old stderr-swallowing check must be gone
   assert.doesNotMatch(y, /--jq \.private 2>\/dev\/null/);
 });
+
+test('an empty private repo is initialised so releases are allowed', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const s = await readFile('scripts/ensure-dev-repo.mjs', 'utf8');
+  assert.match(s, /commits\?per_page=1/);
+  assert.match(s, /409/);                       // "Git Repository is empty"
+  assert.match(s, /contents\/README\.md/);
+  assert.match(s, /method: 'PUT'/);
+  assert.match(s, /body\?\.message/);           // real API error, never hidden
+  // verifies a commit really exists afterwards, and is a no-op when non-empty
+  assert.match(s, /έχει ήδη commits/);
+  assert.match(s, /after\.status === 200/);
+  const y = await readFile('.github/workflows/dev.yml', 'utf8');
+  assert.match(y, /node scripts\/ensure-dev-repo\.mjs "\$DEV_REPO"/);
+  // create-or-update must not mask the create error with "|| upload"
+  assert.match(y, /if gh release view "\$TAG" --repo "\$DEV_REPO"/);
+  assert.doesNotMatch(y, /\|\| gh release upload/);
+});

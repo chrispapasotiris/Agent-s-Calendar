@@ -244,16 +244,27 @@ jobs:
           # Δέχεται και σκέτο όνομα repo· ελέγχει πρόσβαση, private και εγγραφή,
           # και τυπώνει το ΠΡΑΓΜΑΤΙΚΟ σφάλμα του API αν κάτι πάει στραβά.
           DEV_REPO=$(node scripts/resolve-dev-repo.mjs)
+          # Το GitHub δεν επιτρέπει release σε repo χωρίς commits.
+          # Το ιδιωτικό repo είναι άδειο επίτηδες, άρα το αρχικοποιούμε μία φορά.
+          node scripts/ensure-dev-repo.mjs "$DEV_REPO"
           cp versions-dev.json artifacts/versions-dev.json
-          gh release create "$TAG" --repo "$DEV_REPO" --prerelease --latest=false \
-            --title "Orbit Dev ${TAG#dev-}" \
-            --notes "Δοκιμαστική έκδοση (dev). Ιδιωτικό κανάλι — μόνο για τον developer." \
-            artifacts/* \
-          || gh release upload "$TAG" --repo "$DEV_REPO" --clobber artifacts/*
+          # Αν το release υπάρχει ήδη, ανέβασε/αντικατέστησε· αλλιώς δημιούργησέ το.
+          # Το παλιό "create || upload" έκρυβε το πραγματικό σφάλμα του create.
+          if gh release view "$TAG" --repo "$DEV_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$DEV_REPO" --clobber artifacts/*
+          else
+            gh release create "$TAG" --repo "$DEV_REPO" --prerelease --latest=false \
+              --title "Orbit Dev ${TAG#dev-}" \
+              --notes "Δοκιμαστική έκδοση (dev). Ιδιωτικό κανάλι — μόνο για τον developer." \
+              artifacts/*
+          fi
           # Rolling tag που διαβάζει η Dev εφαρμογή για να βρίσκει το τελευταίο build.
-          gh release create dev-channel --repo "$DEV_REPO" --prerelease --latest=false \
-            --title "Orbit Dev channel (rolling)" \
-            --notes "Rolling manifest για την εφαρμογή Orbit Dev." \
-            artifacts/versions-dev.json \
-          || gh release upload dev-channel --repo "$DEV_REPO" --clobber artifacts/versions-dev.json
+          if gh release view dev-channel --repo "$DEV_REPO" >/dev/null 2>&1; then
+            gh release upload dev-channel --repo "$DEV_REPO" --clobber artifacts/versions-dev.json
+          else
+            gh release create dev-channel --repo "$DEV_REPO" --prerelease --latest=false \
+              --title "Orbit Dev channel (rolling)" \
+              --notes "Rolling manifest για την εφαρμογή Orbit Dev." \
+              artifacts/versions-dev.json
+          fi
           echo "✔ Δημοσιεύτηκε στο ιδιωτικό $DEV_REPO"

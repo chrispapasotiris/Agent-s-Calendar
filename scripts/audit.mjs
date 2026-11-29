@@ -191,6 +191,10 @@ const devResolve = await read('scripts/resolve-dev-repo.mjs');
 check('The dev repo may be given as a bare name; the owner is taken from the running repo', /raw\.includes\('\/'\)/.test(devResolve) && /currentRepo\.split\('\/'\)\[0\]/.test(devResolve));
 check('CI never swallows the GitHub API error when checking dev access', /body\.message/.test(devResolve) && !/--jq \.private 2>\/dev\/null/.test(await read('.github/workflows/dev.yml')));
 
+const ensureDev = await read('scripts/ensure-dev-repo.mjs');
+check('An empty private dev repo is initialised before publishing releases', /contents\/README\.md/.test(ensureDev) && /409/.test(ensureDev) && /after\.status === 200/.test(ensureDev) && /ensure-dev-repo\.mjs/.test(await read('.github/workflows/dev.yml')));
+check('Dev publishing never masks a failed release create behind an upload', !/\|\| gh release upload/.test(await read('.github/workflows/dev.yml')));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);
