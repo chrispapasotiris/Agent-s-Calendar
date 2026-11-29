@@ -332,3 +332,27 @@ test('owner-only material is separated from the public repo', async () => {
   const stage = await read('scripts/stage-site.mjs');
   assert.doesNotMatch(stage, /private/);
 });
+
+test('Android update checks bypass the WebView via native HTTP', async () => {
+  const app = await read(`releases/${versions.latest}/app.js`);
+  assert.match(app, /async function httpText\(url\)/);
+  assert.match(app, /plugin\?\.fetchText/);
+  assert.match(app, /plugin\.fetchText\(\{ url \}\)/);
+  // every update-related read must go through httpText, not raw fetch
+  const lm = app.split('async function loadManifest(')[1].split('\n}')[0];
+  assert.match(lm, /httpText\(manifestUrl\(b\)\)/);
+  assert.doesNotMatch(lm, /await fetch\(/);
+  const disc = app.split('async function discoverUpdateSource(')[1].split('\n}')[0];
+  assert.match(disc, /httpText\(/);
+  const hash = app.split('async function fetchAssetHash(')[1].split('\n}')[0];
+  assert.match(hash, /httpText\(url\)/);
+
+  const java = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+  assert.match(java, /public void fetchText\(final PluginCall call\)/);
+  assert.match(java, /isAllowedTextUrl/);
+  assert.match(java, /setInstanceFollowRedirects\(false\)/);
+  assert.match(java, /api\.github\.com\/repos\//);
+  assert.match(java, /\.github\.io\//);
+  assert.match(java, /8 \* 1024 \* 1024/);
+  assert.match(java, /call\.reject\("Μη επιτρεπτή διεύθυνση/);
+});

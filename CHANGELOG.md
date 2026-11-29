@@ -43,6 +43,26 @@ rollback να έχει πάντα κάτι έγκυρο να γυρίσει.
 
 ---
 
+## 1.3.0 — Android: οι ενημερώσεις δουλεύουν πραγματικά
+
+**Η πραγματική αιτία του «Failed to fetch»**
+- Το URL ήταν σωστό και το Pages site υπήρχε. Το πρόβλημα ήταν ότι το **Capacitor
+  WebView** αποτυγχάνει σε cross-origin `fetch` προς το GitHub Pages. Δεν ήταν
+  μετονομασία repo, ούτε δίκτυο.
+- Προστέθηκε `fetchText()` στο native Android plugin: οι κλήσεις γίνονται με Java
+  `HttpURLConnection`, που δεν έχει τον περιορισμό του WebView.
+- Το manifest, η ανάκαμψη ονόματος και τα checksums περνούν πλέον από το
+  `httpText()`, που χρησιμοποιεί το native plugin στο Android και κανονικό
+  `fetch` σε PWA/desktop.
+
+**Ασφάλεια (δεν χαλαρώθηκε τίποτα)**
+- Το `fetchText` επιτρέπει μόνο `*.github.io`, `github.com/…/releases/download/`
+  και `api.github.com/repos/…`.
+- Τα redirects ελέγχονται σε **κάθε hop**, με απενεργοποιημένο το αυτόματο follow.
+- Η απάντηση έχει όριο 8 MB.
+
+---
+
 ## 1.2.9 — Ειλικρινή διαγνωστικά αποτυχίας ενημέρωσης
 
 - Το 1.2.8 πρόσθετε **σε κάθε** αποτυχία την εξήγηση «άλλαξες το όνομα του repo».

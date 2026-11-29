@@ -391,6 +391,74 @@ public class OrbitUpdaterPlugin extends Plugin {
         return String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
+    /** GET κειμένου μέσω native HTTP, όχι του WebView.
+     *
+     *  Το Capacitor WebView συχνά αποτυγχάνει σε cross-origin fetch προς το
+     *  GitHub Pages ("Failed to fetch") ακόμα κι όταν το URL είναι σωστό και το
+     *  site υπάρχει. Η Java HttpURLConnection δεν έχει αυτόν τον περιορισμό.
+     *  Επιτρέπονται ΜΟΝΟ οι hosts που χρειάζονται οι ενημερώσεις. */
+    @PluginMethod
+    public void fetchText(final PluginCall call) {
+        final String url = call.getString("url");
+        if (!isAllowedTextUrl(url)) { call.reject("Μη επιτρεπτή διεύθυνση: " + url); return; }
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                String current = url;
+                int code = 0;
+                for (int hop = 0; hop < 5; hop++) {
+                    connection = (HttpURLConnection) new URL(current).openConnection();
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(20000);
+                    connection.setRequestProperty("User-Agent", "OrbitCalendar");
+                    connection.setRequestProperty("Accept", "application/json, text/plain, */*");
+                    code = connection.getResponseCode();
+                    if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == 307 || code == 308) {
+                        String next = connection.getHeaderField("Location");
+                        connection.disconnect();
+                        if (!isAllowedTextUrl(next)) { call.reject("Η σύνδεση ανακατευθύνθηκε εκτός επιτρεπτών hosts."); return; }
+                        current = next;
+                        continue;
+                    }
+                    break;
+                }
+                java.io.InputStream is = (code >= 200 && code < 300)
+                    ? connection.getInputStream() : connection.getErrorStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                if (is != null) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    long total = 0;
+                    while ((n = is.read(buf)) != -1) {
+                        total += n;
+                        if (total > 8 * 1024 * 1024) { is.close(); call.reject("Απάντηση υπερβολικά μεγάλη."); return; }
+                        bos.write(buf, 0, n);
+                    }
+                    is.close();
+                }
+                JSObject result = new JSObject();
+                result.put("status", code);
+                result.put("ok", code >= 200 && code < 300);
+                result.put("text", bos.toString("UTF-8"));
+                call.resolve(result);
+            } catch (Exception e) {
+                call.reject("Αποτυχία σύνδεσης: " + e.getMessage());
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }).start();
+    }
+
+    /** Μόνο Pages, GitHub release assets και το API — τίποτα άλλο. */
+    private boolean isAllowedTextUrl(String url) {
+        if (url == null) return false;
+        if (url.startsWith("https://api.github.com/repos/")) return true;
+        if (url.startsWith("https://github.com/") && url.contains("/releases/download/")) return true;
+        return url.startsWith("https://") && url.contains(".github.io/");
+    }
+
     @PluginMethod
     public void cancel(PluginCall call) {
         cancelled = true;

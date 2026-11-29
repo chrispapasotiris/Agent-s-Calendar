@@ -235,6 +235,12 @@ check('The release document CSP is not weaker than the root CSP', cspRel === csp
 const ufApp = await read(join(dir, 'app.js'));
 check('Update failures report the real cause and the URL that was tried', /function updateFailure\(/.test(ufApp) && /navigator\.onLine === false/.test(ufApp) && /Δοκιμάστηκε: /.test(ufApp) && /throw updateFailure\(first, base\)/.test(ufApp));
 
+// 1.3.0: το Android WebView μπλοκάρει cross-origin fetch· η Java όχι.
+const nativeHttpApp = await read(join(dir, 'app.js'));
+const nativeJava = await read('native/android/plugin/OrbitUpdaterPlugin.java');
+check('Android reads update metadata over native HTTP, not the WebView', /async function httpText/.test(nativeHttpApp) && /plugin\.fetchText\(\{ url \}\)/.test(nativeHttpApp) && /public void fetchText/.test(nativeJava));
+check('Native text fetch pins hosts, re-checks redirects and caps the response', /isAllowedTextUrl/.test(nativeJava) && /setInstanceFollowRedirects\(false\)/.test(nativeJava) && /8 \* 1024 \* 1024/.test(nativeJava));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

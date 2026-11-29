@@ -214,6 +214,9 @@ function makeCtx({ apiFullName, saved }) {
     globalThis: {},
     fetch: async (url) => { calls.push(url);
       return { ok: true, json: async () => ({ full_name: apiFullName }) }; },
+    // 1.3.0: οι κλήσεις περνούν από το httpText (native στο Android).
+    httpText: async (url) => { calls.push(url);
+      return { ok: true, status: 200, text: JSON.stringify({ full_name: apiFullName }) }; },
     console,
   };
   ctx.globalThis.localStorage = {
