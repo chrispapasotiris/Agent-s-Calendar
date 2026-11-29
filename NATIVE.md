@@ -58,9 +58,13 @@ chmod +x Orbit-Calendar-*.AppImage
 Ή deb:
 
 ```bash
-sudo dpkg -i Orbit-Calendar-*.deb
-sudo apt -f install
+# Πρόσεξε το όνομα: τα .deb λέγονται amd64, όχι x86_64.
+sudo apt install ./Orbit-Calendar-1.2.0-linux-amd64.deb
 ```
+
+Αν το `apt` πει «Unsupported file», το αρχείο δεν υπάρχει με αυτό ακριβώς το
+όνομα. Έλεγξε με `ls Orbit-Calendar-*`. Τα `.AppImage` χρησιμοποιούν `x86_64`,
+τα `.deb` χρησιμοποιούν `amd64`.
 
 ### Android
 
@@ -83,14 +87,17 @@ sudo apt -f install
 Το workflow περνάει πλέον το `GITHUB_REPOSITORY` στο `npm run sync`, το οποίο γράφει `orbit-config.json` με:
 
 ```json
-{ "pagesUrl": "https://<owner>.github.io/<repo>/", "repo": "<owner>/<repo>" }
+{ "pagesUrl": "https://<owner>.github.io/<repo>/", "repo": "<owner>/<repo>", "channel": "stable" }
 ```
+
+Στο dev build το `channel` είναι `"dev"`, οπότε η εφαρμογή διαβάζει το
+`dev-channel/versions-dev.json` αντί για το Pages manifest.
 
 Έτσι ο έλεγχος ενημερώσεων πάει στο GitHub Pages, πάντα μετά από ρητή συγκατάθεση. Η εγκατάσταση:
 
 - **PWA:** λήψη της νέας έκδοσης στην cache + ενεργοποίηση, με μπάρα προόδου και SHA-256 έλεγχο.
-- **Windows/Linux:** λήψη του installer με μπάρα προόδου και αποθήκευση.
-- **Android:** άνοιγμα της λήψης του APK στον browser, γιατί η εγκατάσταση sideload ολοκληρώνεται από το λειτουργικό.
+- **Windows/Linux:** λήψη του installer μέσα από το Electron main process, με ζωντανή μπάρα `X.X MB / Y.Y MB`, πρόοδο στη taskbar και σμίκρυνση σε βελάκι στη γωνία. Η εγκατάσταση ξεκινά με κουμπί μέσα στην εφαρμογή.
+- **Android:** λήψη του APK **μέσα στην εφαρμογή** από το plugin `OrbitUpdater`, με πρόοδο στις ειδοποιήσεις όταν κλείσεις το πλαίσιο, και εγκατάσταση με ένα tap μέσω FileProvider. **Δεν ανοίγει browser** — αυτό ήταν η παλιά συμπεριφορά και έχει καταργηθεί.
 
 ## Τι διορθώθηκε στο native CI
 
@@ -146,3 +153,74 @@ cd android
 Αν υπάρχουν, το workflow τα χρησιμοποιεί αυτόματα αντί για το κλειδί του repo.
 **Προσοχή:** άλλαξε κλειδί μόνο μία φορά — μετά θα χρειαστεί απεγκατάσταση/εγκατάσταση,
 γιατί το Android δεν δέχεται ενημέρωση με διαφορετική υπογραφή.
+
+---
+
+## Κανάλια: Stable και Dev
+
+Το project βγάζει **δύο ξεχωριστές εφαρμογές** από τον ίδιο κώδικα:
+
+| | Stable | Dev |
+|---|---|---|
+| Workflow | `native.yml` | `dev.yml` |
+| Tag | `native-<έκδοση>` | `dev-<έκδοση>` |
+| Android appId | `app.orbit.calendar` | `app.orbit.calendar.dev` |
+| Όνομα | Orbit Calendar | Orbit Dev |
+| Εικονίδιο | `resources/` (μοβ) | `resources-dev/` (πορτοκαλί + DEV) |
+| Electron userData | `Orbit Calendar` | `Orbit Dev` |
+| Artifacts | `Orbit-Calendar-*` | `Orbit-Dev-*` |
+| GitHub Release | κανονικό, «Latest» | **prerelease**, ποτέ «Latest» |
+| Manifest ενημερώσεων | Pages `versions.json` | Release `dev-channel/versions-dev.json` |
+
+Επειδή διαφέρουν το `applicationId` (Android) και το `appId`/`productName`
+(Electron), οι δύο εφαρμογές **εγκαθίστανται δίπλα-δίπλα** και έχουν εντελώς
+ξεχωριστά δεδομένα. Ένα dev build δεν μπορεί να αντικαταστήσει το stable install
+ούτε να διαβάσει τα γεγονότά του.
+
+### Πώς βγάζεις dev build
+
+```bash
+git tag dev-1.2.1
+git push origin dev-1.2.1
+```
+
+Το `dev.yml` τρέχει τα **ίδια** tests και audit (δεν παρακάμπτονται), εφαρμόζει
+το dev channel, χτίζει APK + installers, και ανεβάζει:
+
+1. ένα prerelease `dev-1.2.1` με τα αρχεία, και
+2. το rolling `dev-channel` release που περιέχει μόνο το `versions-dev.json`.
+
+Το dev app διαβάζει πάντα το (2), οπότε βρίσκει το τελευταίο dev build χωρίς να
+χρειάζεται να ξέρει το tag εκ των προτέρων.
+
+### Τοπικά
+
+```bash
+node native/apply-channel.mjs dev     # ή stable
+cd native/android && ORBIT_CHANNEL=dev npm run sync
+```
+
+Το `apply-channel.mjs` είναι idempotent — μπορείς να εναλλάσσεις κανάλια ελεύθερα.
+
+> Αν αλλάξεις κανάλι τοπικά, κάνε `git checkout` στα αρχεία πριν commitάρεις,
+> ώστε το repo να μένει πάντα σε stable κατάσταση.
+
+---
+
+## Native plugins (Android)
+
+| Plugin | Τι κάνει |
+|---|---|
+| `OrbitUpdater` | Κατεβάζει το APK μέσα στην εφαρμογή, δείχνει πρόοδο στις ειδοποιήσεις, το εγκαθιστά μέσω FileProvider |
+| `OrbitFiles` | Αποθηκεύει backups/`.orbitsync`/ICS μέσω Storage Access Framework και **επαληθεύει τα bytes με SHA-256** |
+| `LocalNotifications` | Υπενθυμίσεις συστήματος, ξεχωριστό channel ανά ήχο |
+
+Το `OrbitFiles` υπάρχει επειδή το Android WebView **αγνοεί σιωπηλά** τα
+`<a download>` blob URLs. Χωρίς αυτό, το backup έδειχνε επιτυχία χωρίς να
+γράφεται αρχείο. Το plugin ανοίγει τον πραγματικό διάλογο αποθήκευσης του
+Android, γράφει το αρχείο, το ξαναδιαβάζει και συγκρίνει το SHA-256 πριν
+επιστρέψει `verified: true`. Δεν χρειάζεται καμία άδεια αποθήκευσης — το SAF
+δίνει πρόσβαση μόνο στο συγκεκριμένο αρχείο που διάλεξε ο χρήστης.
+
+Και τα δύο plugins εγκαθίστανται αυτόματα από το `install-updater-plugin.mjs`
+μετά το `npx cap add android`.

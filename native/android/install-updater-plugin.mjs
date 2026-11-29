@@ -23,6 +23,11 @@ await mkdir(javaDir, { recursive: true });
 await copyFile(join(here, 'plugin', 'OrbitUpdaterPlugin.java'), join(javaDir, 'OrbitUpdaterPlugin.java'));
 console.log('✔ OrbitUpdaterPlugin.java installed');
 
+// 1b. Real file saving (backups / .orbitsync / ICS). Android WebView drops
+//     <a download> blob URLs silently, so backups must go through SAF.
+await copyFile(join(here, 'plugin', 'OrbitFilesPlugin.java'), join(javaDir, 'OrbitFilesPlugin.java'));
+console.log('✔ OrbitFilesPlugin.java installed (verifiable SAF backups)');
+
 // 2. Register the plugin in MainActivity (Capacitor 6 registerPlugin before super.onCreate).
 const mainActivity = `package app.orbit.calendar;
 
@@ -33,12 +38,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(OrbitUpdaterPlugin.class);
+        registerPlugin(OrbitFilesPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
 `;
 await writeFile(join(javaDir, 'MainActivity.java'), mainActivity);
-console.log('✔ MainActivity registers OrbitUpdater');
+console.log('✔ MainActivity registers OrbitUpdater + OrbitFiles');
 
 // 3. FileProvider paths so the downloaded APK can be handed to the installer.
 const xmlDir = join(resDir, 'xml');
@@ -47,6 +53,7 @@ await writeFile(join(xmlDir, 'orbit_updater_paths.xml'), `<?xml version="1.0" en
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-files-path name="orbit_updates" path="updates/" />
     <cache-path name="orbit_cache" path="." />
+    <cache-path name="orbit_shared" path="shared/" />
 </paths>
 `);
 console.log('✔ FileProvider paths written');

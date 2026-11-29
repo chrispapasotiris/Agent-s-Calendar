@@ -22,10 +22,12 @@ const repo = process.env.GITHUB_REPOSITORY || '';
 const owner = repo.split('/')[0] || '';
 const name = repo.split('/')[1] || '';
 const pagesUrl = process.env.ORBIT_PAGES_URL || (owner && name ? `https://${owner.toLowerCase()}.github.io/${name}/` : '');
-const config = JSON.stringify({ pagesUrl, repo, generatedAt: new Date().toISOString() }, null, 2) + '\n';
+const channel = (process.env.ORBIT_CHANNEL || 'stable').toLowerCase();
+const config = JSON.stringify({ pagesUrl, repo, channel, generatedAt: new Date().toISOString() }, null, 2) + '\n';
 for (const target of targets) await (await import('node:fs/promises')).writeFile(join(target,'orbit-config.json'), config);
 console.log(pagesUrl ? `✔ update source: ${pagesUrl}` : '⚠ no GITHUB_REPOSITORY/ORBIT_PAGES_URL: native update check disabled');
 
 await mkdir(join(here,'desktop','build'), { recursive: true });
-await cp(join(root,'icons','icon-512.png'), join(here,'desktop','build','icon.png'));
-console.log('✔ native web assets synced');
+const iconSrc = channel === 'dev' ? join(root,'native','android','resources-dev','icon-512.png') : join(root,'icons','icon-512.png');
+await cp(iconSrc, join(here,'desktop','build','icon.png'));
+console.log(`✔ native web assets synced (channel=${channel})`);

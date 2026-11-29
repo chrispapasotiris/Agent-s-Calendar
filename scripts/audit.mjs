@@ -28,7 +28,9 @@ const external = (code + boot + sw + index).match(/https?:\/\/[^\s"'<>)]+/g) || 
 const isAllowed = u => (/^https?:\/\/www\.w3\.org\//.test(u)
   // Consent-gated update endpoints only (GitHub Pages manifest + GitHub Release asset).
   || /^https:\/\/\*\.github\.io/.test(u)
-  || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u));
+  || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u)
+  // CSP connect-src host for the consent-gated dev-channel manifest.
+  || u.replace(/;$/, '') === 'https://github.com');
 const allowedExternal = external.filter(u => !isAllowed(u));
 check('No external runtime URLs', allowedExternal.length === 0, allowedExternal.join(', '));
 check('Update network access stays consent-gated', /Ναι, επιτρέπω & έλεγχος/.test(await read(join(dir,'app.js'))) && /allowNet/.test(await read(join(dir,'app.js'))));
@@ -71,6 +73,17 @@ check('In-app update never opens a browser for the APK', !/window\.open\(url, '_
 check('Update progress shows live MB and survives closing the panel', /function fmtMB/.test(updApp) && /function ensureWidget/.test(updApp) && /dl-bytes/.test(await read(join(dir,'styles.css'))));
 check('Android updater plugin wired with install permission', /REQUEST_INSTALL_PACKAGES/.test(await read('native/android/install-updater-plugin.mjs')) && /node install-updater-plugin\.mjs/.test(await read('.github/workflows/native.yml')));
 check('APK signing key is stable across CI builds', /signingConfigs\.orbit/.test(await read('native/android/sign-android.mjs')) && /node sign-android\.mjs/.test(await read('.github/workflows/native.yml')));
+
+check('Backups are written through a real platform API and verified', /await saveTextFile\(name, content, type\)/.test(updApp) && /ACTION_CREATE_DOCUMENT/.test(await read('native/android/plugin/OrbitFilesPlugin.java')) && /dialog\.showSaveDialog/.test(await read('native/desktop/main.cjs')));
+check('Backup documents are checksummed and tamper-evident', /sha256-/.test(await read(join(dir,'backup.js'))) && /checksum δεν ταιριάζει/.test(await read(join(dir,'backup.js'))));
+check('Destructive writes always take a safety snapshot', /snapshotReason: 'before-import'/.test(updApp) && /snapshotReason: 'before-sync-replace'/.test(updApp) && /takeSnapshot\('before-update'\)/.test(updApp) && /async function openSnapshots/.test(updApp));
+check('Dev channel is a separate app with separate data', /app\.orbit\.calendar\.dev/.test(await read('native/apply-channel.mjs')) && /app\.setPath\('userData'/.test(await read('native/desktop/main.cjs')));
+check('Dev builds are prereleases and stable stays the public Latest', /prerelease: true/.test(await read('.github/workflows/dev.yml')) && /make_latest: false/.test(await read('.github/workflows/dev.yml')) && /make_latest: true/.test(await read('.github/workflows/native.yml')));
+check('Each channel can only fetch its own release assets', /CHANNEL === 'dev' \? 'dev-' : 'native-'/.test(await read('native/desktop/main.cjs')) && /function releaseTag/.test(updApp));
+const swList = JSON.parse((sw.match(/const RELEASE_FILES = (\[[\s\S]*?\]);/)||[,'[]'])[1].replace(/'/g,'"'));
+const latestFiles = manifest.releases.find(r=>r.version===latest).files;
+check('Service worker precaches every file of the latest release', latestFiles.every(f=>swList.includes(f)), latestFiles.filter(f=>!swList.includes(f)).join(', '));
+check('A noncommercial license is shipped', (await read('LICENSE')).includes('PolyForm Noncommercial License 1.0.0') && /Required Notice:/.test(await read('LICENSE')));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

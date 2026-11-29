@@ -50,7 +50,15 @@ await writeFile(join(root, 'versions.json'), JSON.stringify(manifest, null, 2) +
 const bootPath = join(root, 'boot.js');
 await writeFile(bootPath, (await readFile(bootPath, 'utf8')).replace(/var DEFAULT_VERSION = '[^']+';/, `var DEFAULT_VERSION = '${version}';`));
 const swPath = join(root, 'sw.js');
-await writeFile(swPath, (await readFile(swPath, 'utf8')).replace(/const INITIAL_RELEASE = '[^']+';/, `const INITIAL_RELEASE = '${version}';`));
+let swSrc = await readFile(swPath, 'utf8');
+swSrc = swSrc.replace(/const INITIAL_RELEASE = '[^']+';/, `const INITIAL_RELEASE = '${version}';`);
+// Precache every JS module of the new release, otherwise a newly added module
+// (e.g. backup.js) would be missing offline and the app would fail to boot.
+const newFiles = manifest.releases.find(r => r.version === version).files;
+const ordered = [...newFiles.filter(f => !f.startsWith('sounds/')), ...newFiles.filter(f => f.startsWith('sounds/'))];
+swSrc = swSrc.replace(/const RELEASE_FILES = \[[\s\S]*?\];/,
+  `const RELEASE_FILES = ${JSON.stringify(ordered)};`);
+await writeFile(swPath, swSrc);
 console.log(`✔ Release ${version} created from ${latest}. versions.json + bootstrap updated.`);
 console.log('  Next: git add -A && git commit -m "release ' + version + '" && git push');
 

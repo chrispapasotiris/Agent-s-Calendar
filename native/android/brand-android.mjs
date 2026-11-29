@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const resDir = join(here, 'android', 'app', 'src', 'main', 'res');
-const srcDir = join(here, 'resources');
+// The dev channel ships amber "DEV" icons so the two apps are never confused.
+const channel = (process.env.ORBIT_CHANNEL || 'stable').toLowerCase();
+const srcDir = join(here, channel === 'dev' ? 'resources-dev' : 'resources');
 const pkg = JSON.parse(await readFile(join(here, 'package.json'), 'utf8'));
 
 try { await access(resDir); } catch {
@@ -26,7 +28,7 @@ for (const d of densities) {
   await mkdir(to, { recursive: true });
   for (const f of await readdir(from)) await copyFile(join(from, f), join(to, f));
 }
-console.log(`✔ Orbit launcher icons applied (${densities.length} densities)`);
+console.log(`✔ Orbit launcher icons applied (${densities.length} densities, channel=${channel})`);
 
 // 2. Drop the template adaptive-icon XML, otherwise Android keeps showing
 //    the Capacitor foreground drawable on top of our PNG.

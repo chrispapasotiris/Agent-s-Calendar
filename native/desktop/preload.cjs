@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('orbitDesktop', {
     ipcRenderer.on('orbit:download-progress', listener);
     return () => ipcRenderer.removeListener('orbit:download-progress', listener);
   },
+  /** Save a backup/sync file through a native dialog. Verifies the written bytes. */
+  saveFile: (payload) => ipcRenderer.invoke('orbit:save-file', payload),
   /** Reveal a downloaded file in the OS file manager. */
   revealFile: (filePath) => ipcRenderer.invoke('orbit:reveal-file', filePath),
   /** Abort an in-flight installer download. */

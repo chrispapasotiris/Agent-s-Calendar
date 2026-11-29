@@ -107,3 +107,28 @@ test('CI signs every APK with the same key so updates can install over the old a
   const info = await stat(new URL('../native/android/signing/orbit-update.p12', import.meta.url));
   assert.ok(info.size > 1000, 'sideloading keystore must exist');
 });
+
+test('REGRESSION: deb artifacts are named amd64, AppImage x86_64 (apt rejected the wrong name)', async () => {
+  const main = await read('native/desktop/main.cjs');
+  const fn = main.split('function safeFilename(')[1].split('\n}')[0];
+  // safeFilename is channel-aware now: rebuild it for both channels.
+  const makeTester = channel => new Function('base', 'path',
+    `const CHANNEL = ${JSON.stringify(channel)};\nfunction safeFilename(${fn}\n}\nreturn safeFilename(base);`);
+  const pathStub = { basename: s => String(s).split('/').pop() };
+  const test = base => makeTester('stable')(base, pathStub);
+  const testDev = base => makeTester('dev')(base, pathStub);
+  assert.ok(test('Orbit-Calendar-1.1.0-linux-amd64.deb'), 'deb uses amd64');
+  assert.ok(test('Orbit-Calendar-1.1.0-linux-x86_64.AppImage'), 'AppImage uses x86_64');
+  assert.ok(test('Orbit-Calendar-1.1.0-win-x64.exe'));
+  assert.ok(!test('Orbit-Calendar-1.1.0-linux-x86_64.sh'));
+  // Channels must not accept each other's artifacts.
+  assert.ok(testDev('Orbit-Dev-1.2.0-linux-amd64.deb'));
+  assert.ok(!testDev('Orbit-Calendar-1.2.0-linux-amd64.deb'));
+  assert.ok(!test('Orbit-Dev-1.2.0-linux-amd64.deb'));
+  // the in-app updater downloads the AppImage, so its name must stay x86_64
+  const app = await read('releases/' + versions.latest + '/app.js');
+  assert.match(app, /linux-x86_64\.AppImage/);
+  const readme = await read('README.md');
+  assert.match(readme, /linux-amd64\.deb/);
+  assert.doesNotMatch(readme, /linux-x86_64\.deb/);
+});

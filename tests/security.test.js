@@ -30,7 +30,8 @@ test('no external runtime URLs except SVG namespace', async () => {
   const urls = code.match(/https?:\/\/[^\s"'<>)]+/g) || [];
   const allowed = u => /^https?:\/\/www\.w3\.org\//.test(u)
     || /^https:\/\/\*\.github\.io/.test(u)                                  // CSP connect-src for consent-gated update checks
-    || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u); // native installer download
+    || /^https:\/\/github\.com\/\$\{repo\}\/releases\/download\//.test(u) // native installer download
+    || u.replace(/;$/, '') === 'https://github.com';                                            // CSP connect-src host for the dev manifest
   assert.deepEqual(urls.filter(u=>!allowed(u)), []);
 });
 test('release integrity hashes match', async () => {

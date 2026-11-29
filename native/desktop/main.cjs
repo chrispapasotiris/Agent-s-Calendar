@@ -1,4 +1,5 @@
-const { app, BrowserWindow, shell, Menu, session, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, Menu, session, ipcMain, dialog } = require('electron');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
 const https = require('node:https');
@@ -10,19 +11,44 @@ let config = {};
 try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch {}
 try { Object.assign(config, JSON.parse(fs.readFileSync(path.join(__dirname, 'www', 'orbit-config.json'), 'utf8'))); } catch {}
 const localIndex = path.join(__dirname, 'www', 'index.html');
+// The dev channel must never touch the stable app's profile/data directory.
+const CHANNEL = String(process.env.ORBIT_CHANNEL || config.channel || 'stable');
+if (CHANNEL === 'dev') {
+  app.setName('Orbit Dev');
+  app.setPath('userData', path.join(app.getPath('appData'), 'Orbit Dev'));
+}
 const remoteUrl = (process.env.ORBIT_PAGES_URL || config.pagesUrl || '').trim();
 
 function isReleaseAssetUrl(url) {
   try {
     const u = new URL(url);
     const repo = String(config.repo || '');
-    return u.protocol === 'https:' && u.hostname === 'github.com' && !!repo &&
-      u.pathname.startsWith(`/${repo}/releases/download/native-`);
+    if (u.protocol !== 'https:' || u.hostname !== 'github.com' || !repo) return false;
+    // Each channel may only fetch its own release assets.
+    const prefix = CHANNEL === 'dev' ? 'dev-' : 'native-';
+    return u.pathname.startsWith(`/${repo}/releases/download/${prefix}`);
   } catch { return false; }
 }
 function safeFilename(name) {
   const base = path.basename(String(name || ''));
-  return /^Orbit-Calendar-[0-9.]+-(win-x64\.exe|linux-x86_64\.(AppImage|deb))$/.test(base) ? base : null;
+  // electron-builder names deb artifacts "amd64" (Debian convention) but AppImage "x86_64".
+  const prefix = CHANNEL === 'dev' ? 'Orbit-Dev' : 'Orbit-Calendar';
+  const re = new RegExp(`^${prefix}-[0-9.]+-(win-x64\\.exe|linux-x86_64\\.AppImage|linux-(amd64|x86_64)\\.deb)$`);
+  return re.test(base) ? base : null;
+}
+// Paths the user explicitly saved through our own dialog, plus Downloads.
+const ownedPaths = new Set();
+function rememberOwnedPath(p) { ownedPaths.add(path.resolve(p)); if (ownedPaths.size > 200) ownedPaths.delete(ownedPaths.values().next().value); }
+function isOwnedPath(p) {
+  if (!p) return false;
+  const abs = path.resolve(String(p));
+  if (ownedPaths.has(abs)) return true;
+  return abs.startsWith(app.getPath('downloads') + path.sep);
+}
+/** Backups/sync/ICS only. No path traversal, no executables. */
+function safeExportName(name) {
+  const base = path.basename(String(name || ''));
+  return /^[A-Za-z0-9._-]{1,120}\.(json|ics|orbitsync|txt)$/.test(base) && !base.startsWith('.') ? base : null;
 }
 function downloadToFile(url, dest, onProgress, redirects = 0) {
   return new Promise((resolve, reject) => {
@@ -97,9 +123,28 @@ function installIpcHandlers() {
   });
   ipcMain.handle('orbit:reveal-file', async (_event, filePath) => {
     const p = String(filePath || '');
-    if (!p.startsWith(app.getPath('downloads') + path.sep)) throw new Error('Μη επιτρεπτή διαδρομή.');
+    if (!isOwnedPath(p)) throw new Error('Μη επιτρεπτή διαδρομή.');
     shell.showItemInFolder(p);
     return true;
+  });
+  // Real backup saving: native save dialog + write + read-back verification.
+  // The renderer never gets filesystem access; it only hands us the bytes.
+  ipcMain.handle('orbit:save-file', async (_event, { name, text, sha256 }) => {
+    const safe = safeExportName(name);
+    if (!safe) throw new Error('Μη επιτρεπτό όνομα αρχείου.');
+    if (typeof text !== 'string' || text.length > 32 * 1024 * 1024) throw new Error('Μη επιτρεπτό μέγεθος δεδομένων.');
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Αποθήκευση αντιγράφου ασφαλείας',
+      defaultPath: path.join(app.getPath('documents'), safe),
+      filters: [{ name: 'Orbit', extensions: [safe.split('.').pop()] }],
+    });
+    if (result.canceled || !result.filePath) return { cancelled: true };
+    const dest = result.filePath;
+    fs.writeFileSync(dest, text, 'utf8');
+    const actual = crypto.createHash('sha256').update(fs.readFileSync(dest)).digest('hex');
+    const bytes = fs.statSync(dest).size;
+    rememberOwnedPath(dest);
+    return { path: dest, bytes, sha256: actual, verified: !sha256 || actual === String(sha256).toLowerCase() };
   });
 }
 

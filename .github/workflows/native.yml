@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Run tests
-        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js
+        run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js tests/backup.test.js
       - name: Run security/offline audit
         run: node scripts/audit.mjs
   desktop:
@@ -41,10 +41,15 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Apply stable channel identity
+        run: node ../apply-channel.mjs stable
+        env:
+          ORBIT_CHANNEL: stable
       - name: Sync web assets
         run: npm run sync
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
+          ORBIT_CHANNEL: stable
       - name: Build installers
         run: npm run dist
       - uses: actions/upload-artifact@v4
@@ -95,10 +100,15 @@ jobs:
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Apply stable channel identity
+        run: node ../apply-channel.mjs stable
+        env:
+          ORBIT_CHANNEL: stable
       - name: Sync web assets
         run: npm run sync
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
+          ORBIT_CHANNEL: stable
       - name: Add Android platform
         run: |
           if [ ! -d android ]; then
@@ -110,6 +120,8 @@ jobs:
         run: node patch-manifest.mjs
       - name: Apply Orbit icon + version to Android
         run: node brand-android.mjs
+        env:
+          ORBIT_CHANNEL: stable
       - name: Install in-app updater plugin (APK download + progress + install)
         run: node install-updater-plugin.mjs
       - name: Use a stable signing key so updates install over the old version
@@ -154,3 +166,5 @@ jobs:
         with:
           files: artifacts/**
           generate_release_notes: true
+          prerelease: false
+          make_latest: true

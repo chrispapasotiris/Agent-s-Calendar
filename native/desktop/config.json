@@ -1,4 +1,5 @@
 {
   "pagesUrl": "",
-  "note": "Προαιρετικά βάλε εδώ το GitHub Pages URL, π.χ. https://username.github.io/Agent-s-Calendar/. Αν είναι κενό, η εφαρμογή τρέχει fully bundled/offline."
+  "note": "Προαιρετικά βάλε εδώ το GitHub Pages URL, π.χ. https://username.github.io/Agent-s-Calendar/. Αν είναι κενό, η εφαρμογή τρέχει fully bundled/offline.",
+  "channel": "stable"
 }
