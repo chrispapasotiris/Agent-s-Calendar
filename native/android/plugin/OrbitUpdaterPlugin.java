@@ -465,6 +465,65 @@ public class OrbitUpdaterPlugin extends Plugin {
         return url.startsWith("https://") && url.contains(".github.io/");
     }
 
+    /** Αμφίδρομος συγχρονισμός στο ΤΟΠΙΚΟ δίκτυο. Το WebView (https) μπλοκάρει
+     *  mixed content προς http://192.168.x.x, οπότε η κλήση γίνεται εδώ.
+     *  Επιτρέπονται ΜΟΝΟ ιδιωτικές IPv4. Τα δεδομένα είναι ήδη κρυπτογραφημένα
+     *  AES-256-GCM με τον κωδικό του χρήστη. */
+    @PluginMethod
+    public void syncPost(final PluginCall call) {
+        final String url = call.getString("url");
+        final String body = call.getString("body", "");
+        if (!isLanSyncUrl(url)) { call.reject("Μη επιτρεπτή διεύθυνση συγχρονισμού."); return; }
+        if (body != null && body.length() > 8 * 1024 * 1024) { call.reject("Το πακέτο είναι υπερβολικά μεγάλο."); return; }
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(120000);
+                connection.setRequestMethod("POST");
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+                OutputStream os = connection.getOutputStream();
+                os.write(body.getBytes("UTF-8"));
+                os.close();
+                int code = connection.getResponseCode();
+                InputStream is = (code >= 200 && code < 300) ? connection.getInputStream() : connection.getErrorStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                if (is != null) {
+                    byte[] buf = new byte[8192]; int n; long total = 0;
+                    while ((n = is.read(buf)) != -1) {
+                        total += n;
+                        if (total > 32 * 1024 * 1024) { is.close(); call.reject("Απάντηση υπερβολικά μεγάλη."); return; }
+                        bos.write(buf, 0, n);
+                    }
+                    is.close();
+                }
+                JSObject result = new JSObject();
+                result.put("status", code);
+                result.put("ok", code >= 200 && code < 300);
+                result.put("text", bos.toString("UTF-8"));
+                call.resolve(result);
+            } catch (Exception e) {
+                call.reject("Αποτυχία σύνδεσης στο τοπικό δίκτυο: " + e.getMessage());
+            } finally { if (connection != null) connection.disconnect(); }
+        }).start();
+    }
+
+    /** Μόνο http://ιδιωτική-IPv4:port/orbit-sync/<token>. */
+    private boolean isLanSyncUrl(String url) {
+        if (url == null) return false;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+            "^http://(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{2,5})/orbit-sync/[A-Za-z0-9_-]{16,64}$").matcher(url);
+        if (!m.matches()) return false;
+        int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2));
+        int c = Integer.parseInt(m.group(3)), d = Integer.parseInt(m.group(4));
+        int port = Integer.parseInt(m.group(5));
+        if (a > 255 || b > 255 || c > 255 || d > 255 || port < 1024 || port > 65535) return false;
+        return a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31);
+    }
+
     @PluginMethod
     public void cancel(PluginCall call) {
         cancelled = true;

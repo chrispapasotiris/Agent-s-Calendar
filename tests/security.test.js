@@ -34,6 +34,8 @@ test('no external runtime URLs except SVG namespace', async () => {
     || u.replace(/;$/, '') === 'https://github.com'                                             // CSP connect-src host for the dev manifest
     || u.replace(/;$/, '') === 'https://api.github.com'
     || u.replace(/;$/, '') === 'https://raw.githubusercontent.com'                                         // CSP host: private dev repo REST API
+    // LAN αμφίδρομος συγχρονισμός: μόνο ιδιωτική IPv4, ελέγχεται από parseSyncLink/isLanSyncUrl
+    || /^http:\/\/\$\{host\}:\$\{link\.port\}\/orbit-sync\/\$\{link\.token\}[`,]*$/.test(u)
     || /^https:\/\/raw\.githubusercontent\.com\/\$\{owner\}\/\$\{repo\}\/main\/\$\{path\}[`,:]*/.test(u) // DNS fallback mirror
     || /^https:\/\/api\.github\.com\/repos\/\$\{owner\}\/\$\{repo\}\/contents\/\$\{path\}[`,:]*/.test(u) // DNS fallback mirror
     || u.replace(/[`,]*$/, '') === 'https://api.github.com/repos/'

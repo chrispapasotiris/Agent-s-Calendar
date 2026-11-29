@@ -3,6 +3,8 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
 const https = require('node:https');
+const http = require('node:http');
+const os = require('node:os');
 
 let win;
 let activeDownload = null;
@@ -221,6 +223,67 @@ function isTrustedOrigin(url) {
 }
 // Electron denies camera/microphone by default, which broke QR sync on desktop.
 // Grant only what the calendar actually needs, and only to our own app origin.
+
+// ---------- Live two-way sync host (LAN only, 10-minute window) ----------
+// Ο υπολογιστής ανοίγει έναν ΠΡΟΣΩΡΙΝΟ server στο τοπικό δίκτυο. Το κινητό
+// σκανάρει ΕΝΑ QR που περιέχει μόνο τη διεύθυνση (ποτέ γεγονότα), βάζει τον
+// κωδικό, και οι δύο συσκευές ανταλλάσσουν κρυπτογραφημένα πακέτα αυτόματα.
+let syncHost = null;
+const syncPending = new Map();
+function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const ni of list || []) {
+      if (ni.family !== 'IPv4' || ni.internal) continue;
+      const n = ni.address.split('.').map(Number);
+      if (n[0] === 10 || (n[0] === 192 && n[1] === 168) || (n[0] === 172 && n[1] >= 16 && n[1] <= 31)) out.push(ni.address);
+    }
+  }
+  return out;
+}
+function stopSyncHost() {
+  if (syncHost) { clearTimeout(syncHost.timer); try { syncHost.server.close(); } catch {} syncHost = null; }
+  for (const [, p] of syncPending) { try { p.reject(new Error('Το παράθυρο έκλεισε.')); } catch {} }
+  syncPending.clear();
+}
+function installSyncIpc() {
+  ipcMain.handle('orbit:sync-start', async () => {
+    stopSyncHost();
+    const hosts = lanAddresses();
+    if (!hosts.length) throw new Error('Δεν βρέθηκε τοπικό δίκτυο (Wi-Fi/Ethernet). Συνδέσου στο ίδιο δίκτυο με το κινητό.');
+    const token = crypto.randomBytes(24).toString('base64url');
+    const ttl = 10 * 60 * 1000;
+    const exp = Date.now() + ttl;
+    const server = http.createServer((req, res) => {
+      const url = String(req.url || '');
+      if (req.method !== 'POST' || url !== '/orbit-sync/' + token) { res.writeHead(404); res.end('no'); return; }
+      let body = ''; let size = 0;
+      req.on('data', c => { size += c.length; if (size > 8 * 1024 * 1024) { res.writeHead(413); res.end('too big'); req.destroy(); return; } body += c; });
+      req.on('end', () => {
+        const id = crypto.randomUUID();
+        const timeout = setTimeout(() => { syncPending.delete(id); res.writeHead(408); res.end('timeout'); }, 120000);
+        syncPending.set(id, {
+          resolve: text => { clearTimeout(timeout); syncPending.delete(id); res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(text); },
+          reject: err => { clearTimeout(timeout); syncPending.delete(id); res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(String(err.message || err)); },
+        });
+        // Η αποκρυπτογράφηση γίνεται ΜΟΝΟ στο renderer, με τον κωδικό του χρήστη.
+        win?.webContents.send('orbit:sync-incoming', { id, payload: body });
+      });
+    });
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '0.0.0.0', resolve); });
+    const port = server.address().port;
+    syncHost = { server, timer: setTimeout(() => { stopSyncHost(); win?.webContents.send('orbit:sync-expired'); }, ttl) };
+    return { hosts, port, token, exp };
+  });
+  ipcMain.handle('orbit:sync-stop', async () => { stopSyncHost(); return true; });
+  ipcMain.handle('orbit:sync-reply', async (_e, { id, payload, error }) => {
+    const p = syncPending.get(id);
+    if (!p) return false;
+    if (error) p.reject(new Error(error)); else p.resolve(String(payload || ''));
+    return true;
+  });
+}
+
 function installPermissionHandlers() {
   const allowed = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write', 'notifications']);
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
@@ -233,10 +296,12 @@ function installPermissionHandlers() {
 app.whenReady().then(() => {
   installPermissionHandlers();
   installIpcHandlers();
+  installSyncIpc();
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) { app.quit(); return; }
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
+app.on('before-quit', stopSyncHost);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

@@ -21,4 +21,18 @@ contextBridge.exposeInMainWorld('orbitDesktop', {
   cancelDownload: () => ipcRenderer.invoke('orbit:cancel-download'),
   /** Launch the downloaded installer (user already consented in the UI). */
   runInstaller: (filePath) => ipcRenderer.invoke('orbit:run-installer', filePath),
+  /** Προσωρινός LAN server για αμφίδρομο συγχρονισμό (10 λεπτά). */
+  syncStart: () => ipcRenderer.invoke('orbit:sync-start'),
+  syncStop: () => ipcRenderer.invoke('orbit:sync-stop'),
+  syncReply: (payload) => ipcRenderer.invoke('orbit:sync-reply', payload),
+  onSyncIncoming: (callback) => {
+    const listener = (_e, data) => callback(data);
+    ipcRenderer.on('orbit:sync-incoming', listener);
+    return () => ipcRenderer.removeListener('orbit:sync-incoming', listener);
+  },
+  onSyncExpired: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('orbit:sync-expired', listener);
+    return () => ipcRenderer.removeListener('orbit:sync-expired', listener);
+  },
 });

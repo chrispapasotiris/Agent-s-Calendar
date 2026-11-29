@@ -29,6 +29,11 @@ for (const permission of [
     insert.push(`    <uses-permission android:name="${permission}" />`);
   }
 }
+// Ο αμφίδρομος συγχρονισμός μιλάει σε http://192.168.x.x (τοπικό δίκτυο).
+// Το περιεχόμενο είναι ΟΥΤΩΣ ΑΛΛΩΣ κρυπτογραφημένο AES-256-GCM με τον κωδικό.
+if (!/android:usesCleartextTraffic=/.test(xml)) {
+  xml = xml.replace(/<application\b/, '<application android:usesCleartextTraffic="true"');
+}
 if (!/android:name="android\.hardware\.camera"/.test(xml)) {
   insert.push('    <uses-feature android:name="android.hardware.camera" android:required="false" />');
 }
