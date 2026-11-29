@@ -183,7 +183,10 @@ test('update check recovers from a renamed repo via the GitHub API', async () =>
   assert.match(lm, /catch \(first\)/);
   assert.match(lm, /discoverUpdateSource\(\)/);
   assert.match(lm, /attempt\(found\.base\)/);
-  assert.match(lm, /δεν ισχύει πια/);
+  // Η εξήγηση μεταφέρθηκε στο updateFailure (1.2.9) ώστε να είναι ακριβής
+  // ανά είδος σφάλματος, αντί να λέει πάντα «μετονομασία».
+  assert.match(lm, /throw updateFailure\(first, base\)/);
+  assert.match(app, /function updateFailure\(/);
 });
 
 test('every release ships the same CSP as the root document', async () => {
@@ -244,4 +247,40 @@ assert.equal(c.ctx.updateSource().base, 'https://me.github.io/Old-Repo/');
 const d = makeCtx({ apiFullName: 'me/Orbit-Calendar', saved: { base: 'https://me.github.io/Ok/', repo: 'bad repo' } });
 assert.equal(d.ctx.updateSource().repo, 'me/Old-Repo');
 
+});
+
+// --- 1.2.9: το μήνυμα αποτυχίας λέει την αλήθεια, όχι μια μόνιμη εικασία ---
+test('update failure message distinguishes offline / network / 404 and shows the URL', async () => {
+  const vm = await import('node:vm');
+  const app = await read(`releases/${versions.latest}/app.js`);
+  const start = app.indexOf('function updateFailure(');
+  assert.ok(start > 0, 'updateFailure must exist');
+  let i = app.indexOf('{', start), depth = 0, end = -1;
+  for (; i < app.length; i++) {
+    if (app[i] === '{') depth++;
+    else if (app[i] === '}') { depth--; if (!depth) { end = i + 1; break; } }
+  }
+  const fn = app.slice(start, end);
+  const base = 'https://me.github.io/Orbit-Calendar/';
+  const run = (msg, online) => {
+    const ctx = { navigator: { onLine: online }, manifestUrl: () => base + 'versions.json', URL, Error, String };
+    vm.createContext(ctx); vm.runInContext(fn, ctx);
+    return ctx.updateFailure(new Error(msg), base).message;
+  };
+  const net = run('Failed to fetch', true);
+  assert.match(net, /δίκτυο, DNS/);
+  assert.match(net, /Δοκιμάστηκε: https:\/\/me\.github\.io\/Orbit-Calendar\/versions\.json/);
+  assert.doesNotMatch(net, /όνομα του repo/, 'a network error must not be blamed on a rename');
+
+  const off = run('Failed to fetch', false);
+  assert.match(off, /offline/);
+  assert.doesNotMatch(off, /όνομα του repo/);
+
+  const nf = run('HTTP 404', true);
+  assert.match(nf, /404/);
+  assert.match(nf, /όνομα του repo/, 'only a 404 may suggest a rename');
+
+  const other = run('HTTP 500', true);
+  assert.match(other, /HTTP 500/);
+  assert.doesNotMatch(other, /όνομα του repo/);
 });

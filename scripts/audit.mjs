@@ -231,6 +231,10 @@ const cspRoot = (await read('index.html')).match(/Content-Security-Policy" conte
 const cspRel = (await read(join(dir,'index.html'))).match(/Content-Security-Policy" content="([^"]+)"/)[1];
 check('The release document CSP is not weaker than the root CSP', cspRel === cspRoot);
 
+// 1.2.9: η αποτυχία ενημέρωσης δεν βαφτίζεται «μετονομασία» ό,τι κι αν γίνει.
+const ufApp = await read(join(dir, 'app.js'));
+check('Update failures report the real cause and the URL that was tried', /function updateFailure\(/.test(ufApp) && /navigator\.onLine === false/.test(ufApp) && /Δοκιμάστηκε: /.test(ufApp) && /throw updateFailure\(first, base\)/.test(ufApp));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);
