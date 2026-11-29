@@ -157,3 +157,83 @@ test('a signing key can be created without Java, outside the repo, and never ove
   assert.match(doc, /make-signing-key\.mjs/);
   assert.match(doc, /openjdk-17-jre-headless/);
 });
+
+test('the Gradle summariser extracts a real compile error from a huge log', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'orbit-gradle-'));
+  const log = join(dir, 'gradle.log');
+  const noise = Array.from({ length: 9000 }, (_, i) => `Download https://dl.google.com/dep-${i}.jar`).join('\n');
+  await writeFile(log, [
+    noise,
+    '> Task :app:compileDebugJavaWithJavac FAILED',
+    '/w/OrbitUpdaterPlugin.java:499: error: cannot find symbol',
+    '        getContext().registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);',
+    '                                                            ^',
+    '  symbol:   variable RECEIVER_EXPORTED',
+    '  location: class Context',
+    'FAILURE: Build failed with an exception.',
+    '* What went wrong:',
+    "Execution failed for task ':app:compileDebugJavaWithJavac'.",
+    '* Try:',
+    '> Run with --info option.',
+  ].join('\n'));
+  try {
+    const out = execFileSync(process.execPath, ['scripts/gradle-error-summary.mjs', log], { encoding: 'utf8' });
+    assert.match(out, /cannot find symbol/);
+    assert.match(out, /symbol:\s+variable RECEIVER_EXPORTED/);
+    assert.match(out, /Execution failed for task/);
+    assert.doesNotMatch(out, /dep-5000\.jar/);   // the noise is gone
+    assert.ok(out.split('\n').length < 120, 'summary must stay short');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('CI prints only the real Gradle error instead of 9000 lines', async () => {
+  const s = await read('scripts/gradle-error-summary.mjs');
+  assert.match(s, /\^FAILURE:/);
+  assert.match(s, /What went wrong|FAILURE/);
+  assert.match(s, /Keystore was tampered with/);
+  assert.match(s, /Manifest merger failed/);
+  for (const [f, ch] of [['native.yml', 'stable'], ['dev.yml', 'dev']]) {
+    const y = await read('.github/workflows/' + f);
+    assert.match(y, /tee \.\.\/gradle\.log/);
+    assert.match(y, /PIPESTATUS\[0\]/);
+    assert.match(y, /gradle-error-summary\.mjs \.\.\/gradle\.log/);
+    assert.match(y, /if: always\(\)/);
+    assert.match(y, new RegExp('name: gradle-log-' + ch));
+  }
+});
+
+test('Android builds use the Maven Central mirror and cache to avoid HTTP 429', async () => {
+  const init = await read('native/android/ci-mirror.init.gradle');
+  assert.match(init, /maven-central\.storage-download\.googleapis\.com\/maven2/);
+  assert.match(init, /beforeSettings/);
+  assert.match(init, /pluginManagement\.repositories/);
+  assert.match(init, /buildscript\.repositories/);
+  assert.match(init, /project\.repositories/);
+  for (const f of ['native.yml', 'dev.yml']) {
+    const y = await read('.github/workflows/' + f);
+    assert.match(y, /--init-script \.\.\/ci-mirror\.init\.gradle/);
+    assert.match(y, /actions\/cache@v4/);
+    assert.match(y, /~\/\.gradle\/caches\/modules-2/);
+    assert.match(y, /restore-keys: gradle-/);
+  }
+});
+
+test('the summariser recognises a Maven Central 429 and says the code is not at fault', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'orbit-429-'));
+  const log = join(dir, 'gradle.log');
+  await writeFile(log, "FAILURE: Build failed\n> Could not GET 'https://repo.maven.apache.org/x.pom'. Received status code 429 from server: Too Many Requests\n");
+  try {
+    const out = execFileSync(process.execPath, ['scripts/gradle-error-summary.mjs', log], { encoding: 'utf8' });
+    assert.match(out, /429/);
+    assert.match(out, /Δεν φταίει ο κώδικας/);
+    assert.match(out, /ci-mirror\.init\.gradle/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

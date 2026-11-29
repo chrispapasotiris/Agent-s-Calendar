@@ -272,6 +272,55 @@ npm run make-key
 Αν προτιμάς το keytool: `sudo apt install openjdk-17-jre-headless` και μετά την
 εντολή του `NATIVE.md` (Τρόπος Β).
 
+## CI: Android APK — 9000+ γραμμές και «Received status code 429»
+
+### Τι σημαίνει
+
+Αν στο τέλος του log δεις:
+
+```
+Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.0
+> Could not GET 'https://repo.maven.apache.org/...'.
+  Received status code 429 from server: Too Many Requests
+```
+
+**Δεν φταίει ο κώδικάς σου, ούτε το keystore, ούτε το SDK.** Το Maven Central
+έβαλε όρια κατανάλωσης και μπλοκάρει τις IP των GitHub Actions runners, επειδή
+χιλιάδες builds μοιράζονται την ίδια εξωτερική IP. Το build πεθαίνει πριν καν
+αρχίσει να μεταγλωττίζει.
+
+### Η λύση
+
+Η [επίσημη οδηγία της Sonatype](https://central.sonatype.org/faq/429-error/) είναι
+**όχι** «κάνε retry» — τα πολλά retry κάνουν το μπλοκάρισμα χειρότερο και πιο
+μακρύ. Η οδηγία είναι «μείωσε την κίνηση με caching και mirror». Αυτό κάνει πλέον
+το CI:
+
+1. **`native/android/ci-mirror.init.gradle`** — βάζει το επίσημο read-only mirror
+   της Google (`maven-central.storage-download.googleapis.com/maven2`) **μπροστά**
+   από το `mavenCentral()`, σε pluginManagement, buildscript classpath και project
+   repositories. Είναι πλήρες αντίγραφο του Central, όχι κάποιου τρίτου.
+2. **`actions/cache@v4`** στα `~/.gradle/caches/modules-2` και `~/.gradle/wrapper`,
+   ώστε τα ίδια artifacts να μην κατεβαίνουν σε κάθε run.
+
+Το `mavenCentral()` παραμένει ως fallback, άρα αν το mirror δεν έχει κάτι, το build
+συνεχίζει κανονικά.
+
+### Πώς βρίσκεις πλέον το σφάλμα σε 20 γραμμές
+
+Το CI γράφει όλο το log στο `native/android/gradle.log` και, αν αποτύχει, τυπώνει
+ομάδα **«Το πραγματικό σφάλμα (σύνοψη)»** με μόνο τις γραμμές που μετάνε. Στο 429
+σου λέει ρητά ότι δεν φταίει ο κώδικας.
+
+Επιπλέον ανεβάζει artifact **`gradle-log-stable`** (ή `gradle-log-dev`) *ακόμα και
+όταν αποτύχει το build*, για να κατεβάσεις ολόκληρο το log αν χρειαστεί.
+
+Τοπικά:
+
+```bash
+node scripts/gradle-error-summary.mjs gradle.log
+```
+
 ## CI: το Android APK αποτυγχάνει στα ~15 δευτερόλεπτα
 
 Αν τα desktop jobs περνούν και μόνο το **Android APK** κόκκινο σε λίγα

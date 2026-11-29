@@ -1,0 +1,55 @@
+// Γιατί υπάρχει αυτό το αρχείο
+// ---------------------------
+// Το Maven Central (repo.maven.apache.org) έβαλε όρια κατανάλωσης και γυρίζει
+// "429 Too Many Requests" στις IP των GitHub Actions runners, επειδή χιλιάδες
+// builds μοιράζονται την ίδια εξωτερική IP. Το build αποτύγχανε στο configuration
+// stage με "Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8" κ.λπ.,
+// ενώ ο κώδικας ήταν σωστός.
+//
+// Η επίσημη σύσταση της Sonatype ΔΕΝ είναι «κάνε retry» (τα πολλά retry χειροτερεύουν
+// το μπλοκάρισμα), αλλά «μείωσε την κίνηση προς το Central με caching/mirror».
+//
+// Αυτό το init script βάζει το mirror της Google ΜΠΡΟΣΤΑ από το mavenCentral(),
+// σε όλα τα σημεία που το Gradle κατεβάζει dependencies:
+//   1. pluginManagement (settings.gradle)
+//   2. dependencyResolutionManagement
+//   3. buildscript classpath (το Android Gradle Plugin — εδώ κολλούσε)
+//   4. project repositories
+//
+// Το mirror είναι επίσημο read-only αντίγραφο του Maven Central από τη Google,
+// άρα τα artifacts είναι τα ίδια, όχι κάποιου τρίτου. Αν το mirror δεν έχει κάτι,
+// το mavenCentral() παραμένει στη λίστα ως fallback.
+//
+// Χρήση:  ./gradlew assembleDebug --init-script ../ci-mirror.init.gradle
+
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2'
+
+def addMirror = { repos ->
+    // Μπαίνει πρώτο ώστε να προτιμάται. Δεν αφαιρούμε το mavenCentral().
+    repos.maven {
+        name = 'GoogleMavenCentralMirror'
+        url = mirrorUrl
+    }
+}
+
+beforeSettings { settings ->
+    addMirror(settings.pluginManagement.repositories)
+    try {
+        addMirror(settings.dependencyResolutionManagement.repositories)
+    } catch (Exception ignored) {
+        // Παλιότερα Gradle δεν έχουν dependencyResolutionManagement.
+    }
+}
+
+allprojects { project ->
+    project.buildscript.repositories { repos ->
+        addMirror(repos)
+    }
+    project.repositories { repos ->
+        addMirror(repos)
+    }
+}
+
+gradle.projectsLoaded {
+    println '✔ Orbit CI: Maven Central mirror (Google) enabled — αποφυγή 429 από το repo.maven.apache.org'
+}

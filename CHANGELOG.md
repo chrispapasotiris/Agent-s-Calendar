@@ -6,6 +6,12 @@ rollback να έχει πάντα κάτι έγκυρο να γυρίσει.
 ---
 
 ### Εργαλεία / CI (μετά το 1.2.6, χωρίς αλλαγή στον κώδικα της εφαρμογής)
+- **Android CI: αποφυγή του 429 του Maven Central.** Το Central μπλοκάρει τις IP
+  των GitHub runners. Προστέθηκε το επίσημο mirror της Google μέσω
+  `ci-mirror.init.gradle` και cache στα Gradle dependencies — η επίσημη σύσταση της
+  Sonatype (όχι retry).
+- Το CI τυπώνει **μόνο το πραγματικό σφάλμα** του Gradle αντί για 9000+ γραμμές,
+  και ανεβάζει ολόκληρο το `gradle.log` ως artifact ακόμα και όταν αποτύχει.
 - `npm run make-key`: φτιάχνει το Android signing key με `openssl`, **χωρίς Java**,
   εκτός του repo, με έλεγχο εγκυρότητας και άρνηση αντικατάστασης υπάρχοντος κλειδιού.
   Λύνει το `keytool: command not found`.

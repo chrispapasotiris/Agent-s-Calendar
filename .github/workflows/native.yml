@@ -145,11 +145,42 @@ jobs:
           fi
           export ORBIT_KEYSTORE_FILE="$PWD/signing/custom.p12"
           node sign-android.mjs
+      # Το Maven Central γυρίζει 429 (Too Many Requests) στις IP των GitHub
+      # runners. Το cache μειώνει δραστικά τα requests προς το Central — αυτή
+      # είναι η επίσημη σύσταση της Sonatype, όχι το retry.
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('native/android/package.json', 'native/android/ci-mirror.init.gradle') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          # Το init script βάζει το επίσημο mirror της Google μπροστά από το
+          # mavenCentral(), ώστε να μη χτυπάμε το 429 του repo.maven.apache.org.
+          # Κράτα όλο το log σε αρχείο και τύπωσε ΜΟΝΟ το σφάλμα αν αποτύχει.
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain \
+            --init-script ../ci-mirror.init.gradle 2>&1 | tee ../gradle.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          if [ "$CODE" -ne 0 ]; then
+            echo "::group::Το πραγματικό σφάλμα (σύνοψη)"
+            node ../../scripts/gradle-error-summary.mjs ../gradle.log || true
+            echo "::endgroup::"
+            exit "$CODE"
+          fi
+      - name: Upload Gradle log (even on failure)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-log-stable
+          path: native/android/gradle.log
+          if-no-files-found: warn
       - name: Name the APK for release
         run: |
           VERSION=$(node -p "require('./package.json').version")

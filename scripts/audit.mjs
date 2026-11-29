@@ -137,6 +137,14 @@ const keyScript = await read('scripts/make-signing-key.mjs');
 check('A signing key can be made without Java, and never silently replaced', /openssl/.test(keyScript) && !/execFileSync\('keytool'/.test(keyScript) && /await access\(p12\)/.test(keyScript) && /'-name', 'orbit'/.test(keyScript) && /rm\(keyPem, \{ force: true \}\)/.test(keyScript));
 check('Key generation writes outside the repo with restrictive permissions', /homedir\(\), 'orbit-keys'/.test(keyScript) && /chmod\(p12, 0o600\)/.test(keyScript) && /'-info'/.test(keyScript));
 
+const gradleSummary = await read('scripts/gradle-error-summary.mjs');
+check('A failed Gradle build surfaces its real error, not 9000 lines', /FAILURE/.test(gradleSummary) && /Keystore was tampered with/.test(gradleSummary) && sdkYmls.every(y=>/gradle-error-summary\.mjs/.test(y) && /PIPESTATUS\[0\]/.test(y)));
+check('The full Gradle log is kept as an artifact even when the build fails', sdkYmls.every(y=>/if: always\(\)/.test(y) && /path: native\/android\/gradle\.log/.test(y)));
+
+const mirrorInit = await read('native/android/ci-mirror.init.gradle');
+check('Android avoids Maven Central rate limits via the official Google mirror', /maven-central\.storage-download\.googleapis\.com\/maven2/.test(mirrorInit) && /pluginManagement\.repositories/.test(mirrorInit) && /buildscript\.repositories/.test(mirrorInit) && sdkYmls.every(y=>/--init-script \.\.\/ci-mirror\.init\.gradle/.test(y)));
+check('Gradle dependencies are cached so CI stops hammering Maven Central', sdkYmls.every(y=>/actions\/cache@v4/.test(y) && /~\/\.gradle\/caches\/modules-2/.test(y)));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);
