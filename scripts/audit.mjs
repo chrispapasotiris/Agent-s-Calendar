@@ -177,6 +177,11 @@ const pruneSrc = await read('scripts/prune-artifacts.mjs');
 check('Build logs and key material can never be published to a Release', /NEVER = .*log/.test(pruneSrc) && /p12\|pfx\|jks\|keystore/.test(pruneSrc) && sdkYmls.every(y=>/prune-artifacts\.mjs artifacts/.test(y)));
 check('Release jobs download only installer artifacts, not every artifact', /pattern: orbit-\*/.test(await read('.github/workflows/native.yml')) && /pattern: orbit-dev-\*/.test(await read('.github/workflows/dev.yml')));
 
+const devYmlText = await read('.github/workflows/dev.yml');
+const devVerify = devYmlText.slice(devYmlText.indexOf('\n  verify:'), devYmlText.indexOf('\n  desktop:'));
+check('Dev builds refuse to start without publishing config', /Check dev publishing config before building/.test(devVerify) && /ORBIT_DEV_REPO_TOKEN/.test(devVerify) && /ORBIT_DEV_REPO/.test(devVerify));
+check('The dev token and private-repo check happen before building, not after', /--jq \.private/.test(devVerify) && /Fine-grained tokens/.test(devVerify) && devYmlText.indexOf('Check dev publishing config') < devYmlText.indexOf('\n  desktop:'));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

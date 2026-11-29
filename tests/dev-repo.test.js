@@ -138,3 +138,18 @@ test('the app explains the read-only permission and keeps the token on device', 
   // Token UI must not exist for stable users.
   assert.match(app, /usesPrivateDevRepo\(state\.config\) \?/);
 });
+
+test('dev publishing config is verified before any build runs', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const y = await readFile('.github/workflows/dev.yml', 'utf8');
+  const verify = y.slice(y.indexOf('\n  verify:'), y.indexOf('\n  desktop:'));
+  assert.match(verify, /Check dev publishing config before building/);
+  assert.match(verify, /ORBIT_DEV_REPO_TOKEN/);
+  assert.match(verify, /ORBIT_DEV_REPO/);
+  assert.match(verify, /Fine-grained tokens/);
+  assert.match(verify, /Contents: Read and write/);
+  assert.match(verify, /--jq \.private/);
+  assert.match(verify, /ΔΕΝ είναι private/);
+  // the guard must live in verify, so builds never start without it
+  assert.ok(y.indexOf('Check dev publishing config') < y.indexOf('\n  desktop:'));
+});

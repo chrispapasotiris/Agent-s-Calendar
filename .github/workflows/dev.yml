@@ -28,6 +28,53 @@ jobs:
         run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js tests/backup.test.js tests/feedback.test.js tests/boot.test.js tests/sync-ux.test.js tests/dev-repo.test.js
       - name: Run security/offline audit
         run: node scripts/audit.mjs
+      # Έλεγχος ΤΩΡΑ, όχι μετά από 10 λεπτά builds. Αν λείπει το token ή το
+      # variable, το dev build δεν έχει νόημα να τρέξει — δεν θα δημοσιευτεί.
+      - name: Check dev publishing config before building
+        env:
+          GH_TOKEN: ${{ secrets.ORBIT_DEV_REPO_TOKEN }}
+          DEV_REPO: ${{ vars.ORBIT_DEV_REPO }}
+        run: |
+          set -uo pipefail
+          FAIL=0
+          if [ -z "$DEV_REPO" ]; then
+            echo "✖ Λείπει το VARIABLE ORBIT_DEV_REPO (π.χ. Agent-s-Calendar/Dev-s-Calendar)." >&2
+            FAIL=1
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "✖ Λείπει το SECRET ORBIT_DEV_REPO_TOKEN." >&2
+            FAIL=1
+          fi
+          if [ "$FAIL" -ne 0 ]; then
+            {
+              echo ""
+              echo "Και τα δύο μπαίνουν στο ΔΗΜΟΣΙΟ repo: $GITHUB_REPOSITORY"
+              echo "  Settings → Secrets and variables → Actions"
+              echo "    tab Variables → ORBIT_DEV_REPO       = owner/Dev-s-Calendar"
+              echo "    tab Secrets   → ORBIT_DEV_REPO_TOKEN = fine-grained PAT"
+              echo ""
+              echo "Το PAT: GitHub → Settings → Developer settings → Personal access"
+              echo "tokens → Fine-grained tokens → Generate new token"
+              echo "  Resource owner: ο λογαριασμός σου"
+              echo "  Repository access: Only select repositories → Dev-s-Calendar"
+              echo "  Permissions → Repository → Contents: Read and write"
+              echo ""
+              echo "Οδηγίες βήμα-βήμα: DEV-CHANNEL.md"
+            } >&2
+            exit 1
+          fi
+          # Το token πρέπει όντως να βλέπει το ιδιωτικό repo, και το repo να είναι private.
+          PRIVATE=$(gh api "repos/$DEV_REPO" --jq .private 2>/dev/null) || {
+            echo "✖ Το token δεν έχει πρόσβαση στο $DEV_REPO (ή το repo δεν υπάρχει)." >&2
+            echo "  Έλεγξε: Repository access → Only select repositories → Dev-s-Calendar" >&2
+            echo "         Permissions → Contents: Read and write" >&2
+            exit 1
+          }
+          if [ "$PRIVATE" != "true" ]; then
+            echo "✖ Το $DEV_REPO ΔΕΝ είναι private. Σταματάω πριν χτίσω οτιδήποτε." >&2
+            exit 1
+          fi
+          echo "✔ Dev publishing config OK — το $DEV_REPO είναι private και προσβάσιμο."
   desktop:
     name: Dev desktop ${{ matrix.os }}
     needs: verify

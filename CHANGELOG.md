@@ -6,6 +6,9 @@ rollback να έχει πάντα κάτι έγκυρο να γυρίσει.
 ---
 
 ### Εργαλεία / CI (μετά το 1.2.6, χωρίς αλλαγή στον κώδικα της εφαρμογής)
+- **Dev config check πριν τα builds:** το `dev.yml` ελέγχει τα `ORBIT_DEV_REPO` /
+  `ORBIT_DEV_REPO_TOKEN`, την πρόσβαση του token και το ότι το repo είναι private
+  στο `verify` job — όχι αφού χτιστούν τα πάντα. Το μήνυμα λέει ακριβώς τι λείπει.
 - **Το `gradle.log` δεν δημοσιεύεται πλέον.** Το `download-artifact` χωρίς `pattern`
   κατέβαζε όλα τα artifacts, άρα το build log ανέβαινε στο δημόσιο Release.
   Προστέθηκε `pattern` και δεύτερη δικλείδα (`prune-artifacts.mjs`) που επιτρέπει

@@ -51,8 +51,25 @@ Settings → Secrets and variables → Actions:
 | **Variables** | `ORBIT_DEV_REPO` | `Agent-s-Calendar/Dev-s-Calendar` |
 | **Secrets** | `ORBIT_DEV_REPO_TOKEN` | το token που μόλις έφτιαξες |
 
-Το workflow **ελέγχει ότι το repo είναι όντως private** πριν ανεβάσει οτιδήποτε,
-και σταματά αν δεν είναι.
+⚠️ **Το `ORBIT_DEV_REPO` είναι Variable, το `ORBIT_DEV_REPO_TOKEN` είναι Secret.**
+Είναι διαφορετικές καρτέλες στην ίδια σελίδα. Αν βάλεις το token στα Variables,
+το workflow θα δει κενό `GH_TOKEN` και θα σταματήσει.
+
+Το token φαίνεται **μόνο μία φορά** όταν το φτιάχνεις. Αν το έχασες, φτιάξε νέο
+(ή Regenerate) και ενημέρωσε το Secret.
+
+### Συχνά λάθη
+
+| Σύμπτωμα | Αιτία |
+|---|---|
+| `Λείπει το SECRET ORBIT_DEV_REPO_TOKEN` | δεν μπήκε καθόλου, ή μπήκε στα **Variables** |
+| `Το token δεν έχει πρόσβαση στο …` | το PAT δεν έχει το `Dev-s-Calendar` στο *Repository access*, ή λείπει το *Contents* permission |
+| `ΔΕΝ είναι private` | το ιδιωτικό repo είναι public — άλλαξέ το σε Private |
+| Το token δούλευε και ξαφνικά όχι | **έληξε** — τα fine-grained PAT έχουν ημερομηνία λήξης |
+
+Το workflow ελέγχει το token, την πρόσβαση και το ότι το repo είναι όντως private
+**στο `verify` job, πριν αρχίσει οποιοδήποτε build** — ώστε να μη περιμένεις
+10 λεπτά για να μάθεις ότι λείπει ένα secret.
 
 ## Βήμα 3 — Token για τη Dev εφαρμογή (ξεχωριστό, read-only)
 
