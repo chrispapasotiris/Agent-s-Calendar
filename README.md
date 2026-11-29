@@ -232,7 +232,7 @@ gio set ~/Desktop/orbit-calendar.desktop metadata::trusted true
 **Μόνο το Stable είναι η δημόσια έκδοση.** Τα dev builds δημοσιεύονται σε
 **ξεχωριστό ιδιωτικό repo** που βλέπει μόνο ο developer — όχι απλώς ως
 prereleases στο ίδιο repo (αυτό δεν τα έκρυβε από κανέναν).
-Οδηγός: **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+Η ρύθμιση του dev καναλιού είναι διαδικασία του κατόχου του repo.
 
 Σημείωση για τον απόστρόφο: το GitHub δεν τον επιτρέπει σε ονόματα repo, οπότε
 το «Dev's Calendar» γίνεται `Dev-s-Calendar`.
@@ -256,8 +256,8 @@ prereleases στο ίδιο repo (αυτό δεν τα έκρυβε από κα�
 ## Για developers
 
 ```bash
-git clone https://github.com/Agent-s-Calendar/Agent-s-Calendar.git
-cd Agent-s-Calendar
+git clone https://github.com/<owner>/<repo>.git
+cd <repo>
 
 npm test              # 142 tests
 npm run audit         # 54 static security/offline checks
@@ -307,7 +307,7 @@ git tag dev-1.2.6 && git push origin dev-1.2.6
 Το workflow `dev.yml` χτίζει το **Orbit Dev** και το ανεβάζει **μόνο στο
 ιδιωτικό repo**, ως prerelease. Τρέχει μόνο για τον owner και επιβεβαιώνει ότι
 το target repo είναι όντως private. Χρησιμοποιεί τα ίδια tests και audit —
-δεν παρακάμπτονται ποτέ οι έλεγχοι. Ρύθμιση: **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+δεν παρακάμπτονται ποτέ οι έλεγχοι. Η ρύθμιση γίνεται από τον κάτοχο του repo.
 
 ```bash
 # πρώτα η ρύθμιση του ιδιωτικού repo (μία φορά), μετά:
@@ -341,7 +341,7 @@ git tag dev-1.2.6 && git push origin dev-1.2.6
 
 ## Αν κάτι δεν δουλεύει
 
-Δες το **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — καλύπτει μεταξύ άλλων την
+Οι έλεγχοι (`npm test`, `npm run audit`) καλύπτουν μεταξύ άλλων την
 περίπτωση «εγκατέστησα τη νέα έκδοση αλλά τρέχει ακόμα η παλιά».
 
 ---
@@ -349,9 +349,3 @@ git tag dev-1.2.6 && git push origin dev-1.2.6
 ## Ιστορικό εκδόσεων
 
 Δες το **[CHANGELOG.md](CHANGELOG.md)**.
-
-## Συντήρηση
-
-Για το τι κρατάς και τι σβήνεις (Downloads, `orbit-keys`, παλιά zip) δες το
-[`HOUSEKEEPING.md`](HOUSEKEEPING.md). Σύντομα: `npm run cleanup` δείχνει τα σκουπίδια,
-`npm run cleanup -- --delete` τα σβήνει.

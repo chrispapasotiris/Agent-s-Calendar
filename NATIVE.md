@@ -93,12 +93,12 @@ sudo apt install ./Orbit-Calendar-1.2.4-linux-amd64.deb
 Στο dev build το `channel` είναι `"dev"` και υπάρχει επιπλέον `devRepo`, π.χ.:
 
 ```json
-{ "pagesUrl": "…", "repo": "<owner>/Agent-s-Calendar", "devRepo": "<owner>/Dev-s-Calendar", "channel": "dev" }
+{ "pagesUrl": "…", "repo": "<owner>/<repo>", "devRepo": "<owner>/<private-repo>", "channel": "dev" }
 ```
 
 Οπότε η Dev εφαρμογή διαβάζει το `dev-channel/versions-dev.json` **από το
 ιδιωτικό repo**, μέσω του GitHub API με read-only token. Τα assets ιδιωτικού
-repo δεν κατεβαίνουν ανώνυμα. Δες το **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+repo δεν κατεβαίνουν ανώνυμα. Δες τις σημειώσεις ρύθμισης του κατόχου.
 Το stable δεν έχει `devRepo`, άρα δεν μπορεί να φτάσει το ιδιωτικό feed.
 
 Έτσι ο έλεγχος ενημερώσεων πάει στο GitHub Pages, πάντα μετά από ρητή συγκατάθεση. Η εγκατάσταση:
@@ -275,7 +275,7 @@ git push origin dev-1.2.6
 
 **Απαιτείται ρύθμιση** (μία φορά): το variable `ORBIT_DEV_REPO` και το secret
 `ORBIT_DEV_REPO_TOKEN` στο δημόσιο repo, plus ένα read-only token μέσα στη Dev
-εφαρμογή. Πλήρης οδηγός: **[DEV-CHANNEL.md](DEV-CHANNEL.md)**.
+εφαρμογή. Η ρύθμιση του ιδιωτικού καναλιού γίνεται από τον κάτοχο του repo.
 
 Το workflow τρέχει **μόνο για τον owner** και **ελέγχει ότι το target repo είναι
 όντως private** πριν ανεβάσει οτιδήποτε.

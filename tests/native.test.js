@@ -285,7 +285,8 @@ test('CI downloads only installer artifacts, never the gradle log', async () => 
 });
 
 test('cleanup only removes untracked archives, never keys or project files', async () => {
-  const s = await read('scripts/cleanup.mjs');
+  const s = await read('private/scripts/cleanup.mjs').catch(() => null);
+  if (s === null) return; // owner-only, absent in public CI
   assert.match(s, /git', \['ls-files'\]/);
   assert.match(s, /PROTECTED = .*p12/);
   assert.match(s, /PROTECTED_DIRS/);
@@ -294,9 +295,40 @@ test('cleanup only removes untracked archives, never keys or project files', asy
   // dry-run by default
   assert.match(s, /Δεν έσβησα τίποτα/);
   const pkg = JSON.parse(await read('package.json'));
-  assert.equal(pkg.scripts.cleanup, 'node scripts/cleanup.mjs');
-  const doc = await read('HOUSEKEEPING.md');
+  assert.equal(pkg.scripts.cleanup, 'node private/scripts/cleanup.mjs');
+  const doc = await read('private/HOUSEKEEPING.md');
   assert.match(doc, /orbit-keys/);
   assert.match(doc, /ΕΚΤΟΣ/);
   assert.match(doc, /releases\//);
+});
+
+test('rename helper rewrites docs but never touches immutable releases', async () => {
+  const s = await read('private/scripts/rename-repo.mjs').catch(() => null);
+  if (s === null) return; // owner-only, absent in public CI
+  assert.match(s, /!f\.startsWith\('releases\/'\)/);
+  assert.match(s, /owner\/Orbit-Calendar/);
+  assert.match(s, /git', \['ls-files'\]/);
+  assert.match(s, /github\.io/);
+  assert.match(s, /reinstall|επανεγκατάσταση/);
+  const doc = await read('private/RENAME.md');
+  assert.match(doc, /Pages/);
+  assert.match(doc, /404/);
+  assert.match(doc, /git remote set-url origin/);
+  assert.match(doc, /δεν επιτρέπει κενά/);
+});
+
+test('owner-only material is separated from the public repo', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
+  assert.ok(!tracked.some(f => f.startsWith('private/')), 'private/ must never be committed');
+  assert.match(await read('.gitignore'), /^private\/$/m);
+  // CI scripts must not depend on owner-only tools
+  for (const f of ['native.yml', 'dev.yml', 'deploy.yml']) {
+    const y = await read('.github/workflows/' + f);
+    assert.doesNotMatch(y, /private\/scripts/, f + ' must not need owner-only tools');
+  }
+  const pkg = JSON.parse(await read('package.json'));
+  assert.match(pkg.scripts.cleanup, /^node private\/scripts\//);
+  const stage = await read('scripts/stage-site.mjs');
+  assert.doesNotMatch(stage, /private/);
 });

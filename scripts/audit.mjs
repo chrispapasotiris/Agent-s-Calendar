@@ -182,10 +182,13 @@ const devVerify = devYmlText.slice(devYmlText.indexOf('\n  verify:'), devYmlText
 check('Dev builds refuse to start without publishing config', /Check dev publishing config before building/.test(devVerify) && /ORBIT_DEV_REPO_TOKEN/.test(devVerify) && /ORBIT_DEV_REPO/.test(devVerify));
 check('The dev token and private-repo check happen before building, not after', /resolve-dev-repo\.mjs/.test(devVerify) && devYmlText.indexOf('Check dev publishing config') < devYmlText.indexOf('\n  desktop:'));
 
-const tokenCheck = await read('scripts/check-dev-token.mjs');
-check('The dev token diagnostic never leaks or persists the token', /_writeToOutput/.test(tokenCheck) && !/writeFile|appendFile|localStorage/.test(tokenCheck) && !(tokenCheck.match(/console\.(log|error)\([^\n]*/g)||[]).some(l=>/\$\{token\}|\+\s*token\b/.test(l)));
+// Owner-only εργαλεία ζουν στο private/ (gitignored). Στο CI δεν υπάρχουν,
+// άρα οι έλεγχοί τους τρέχουν μόνο τοπικά.
+const hasPrivate = await read('private/scripts/check-dev-token.mjs').then(()=>true).catch(()=>false);
+const tokenCheck = hasPrivate ? await read('private/scripts/check-dev-token.mjs') : '';
+check('The dev token diagnostic never leaks or persists the token', !hasPrivate || /_writeToOutput/.test(tokenCheck) && !/writeFile|appendFile|localStorage/.test(tokenCheck) && !(tokenCheck.match(/console\.(log|error)\([^\n]*/g)||[]).some(l=>/\$\{token\}|\+\s*token\b/.test(l)));
 
-check('The dev token diagnostic never invents a repo name; the user supplies it', !/Dev-s-Calendar/.test(tokenCheck) && !/Agent-s-Calendar/.test(tokenCheck) && /Ποιο ιδιωτικό repo να ελέγξω/.test(tokenCheck) && /\/user\/repos\?per_page=100/.test(tokenCheck));
+check('The dev token diagnostic never invents a repo name; the user supplies it', !hasPrivate || (!/Dev-s-Calendar/.test(tokenCheck) && !/Agent-s-Calendar/.test(tokenCheck) && /Ποιο ιδιωτικό repo να ελέγξω/.test(tokenCheck) && /\/user\/repos\?per_page=100/.test(tokenCheck)));
 
 const devResolve = await read('scripts/resolve-dev-repo.mjs');
 check('The dev repo may be given as a bare name; the owner is taken from the running repo', /raw\.includes\('\/'\)/.test(devResolve) && /currentRepo\.split\('\/'\)\[0\]/.test(devResolve));
@@ -195,8 +198,22 @@ const ensureDev = await read('scripts/ensure-dev-repo.mjs');
 check('An empty private dev repo is initialised before publishing releases', /contents\/README\.md/.test(ensureDev) && /409/.test(ensureDev) && /after\.status === 200/.test(ensureDev) && /ensure-dev-repo\.mjs/.test(await read('.github/workflows/dev.yml')));
 check('Dev publishing never masks a failed release create behind an upload', !/\|\| gh release upload/.test(await read('.github/workflows/dev.yml')));
 
-const cleanupSrc = await read('scripts/cleanup.mjs');
-check('Cleanup is dry-run by default and protects keys and tracked files', /--delete/.test(cleanupSrc) && /PROTECTED/.test(cleanupSrc) && /tracked\.has/.test(cleanupSrc) && /ls-files/.test(cleanupSrc));
+const cleanupSrc = hasPrivate ? await read('private/scripts/cleanup.mjs') : '';
+check('Cleanup is dry-run by default and protects keys and tracked files', !hasPrivate || /--delete/.test(cleanupSrc) && /PROTECTED/.test(cleanupSrc) && /tracked\.has/.test(cleanupSrc) && /ls-files/.test(cleanupSrc));
+
+const renameSrc = hasPrivate ? await read('private/scripts/rename-repo.mjs') : '';
+check('The rename helper cannot rewrite immutable release files', !hasPrivate || /!f\.startsWith\('releases\/'\)/.test(renameSrc) && /ls-files/.test(renameSrc));
+
+// Owner-only υλικό (προσωπικοί οδηγοί, διαγνωστικά, ονόματα repo) δεν πρέπει
+// να είναι committed nor published. Το GitHub repo είναι δημόσιο.
+const trackedPrivate = (await import('node:child_process')).execSync('git ls-files', {encoding:'utf8'}).split('\n').filter(f=>f.startsWith('private/'));
+check('Owner-only docs and tools are never committed to the public repo', trackedPrivate.length === 0, trackedPrivate.join(', '));
+const gi = await read('.gitignore');
+check('The private/ directory is gitignored', /^private\/$/m.test(gi));
+const stageSrc = await read('scripts/stage-site.mjs');
+check('Pages staging uses an allow-list that excludes owner-only material', /const FILES = \[/.test(stageSrc) && /const DIRS = \['icons', 'releases'\]/.test(stageSrc) && !/private/.test(stageSrc));
+const publicDocs = await Promise.all(['README.md','NATIVE.md','CHANGELOG.md','SECURITY.md'].map(f=>read(f)));
+check('Public docs contain no owner-specific repo or machine paths', !publicDocs.some(t=>/Agent-s-Calendar|myusername|calendar-backup/.test(t)));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
