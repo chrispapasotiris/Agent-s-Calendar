@@ -108,7 +108,13 @@ test('CI signs every APK with the same key so updates can install over the old a
   // password were both public. The key must now come only from GitHub Secrets.
   const { execSync } = await import('node:child_process');
   const tracked = execSync('git ls-files', { encoding: 'utf8' }).split('\n');
-  assert.ok(!tracked.some(f => /\.(p12|pfx|jks|keystore)$/i.test(f)), 'no keystore may be committed');
+  const keystores = tracked.filter(f => /\.(p12|pfx|jks|keystore)$/i.test(f));
+  // Name the offending files: a bare "no keystore may be committed" left the
+  // developer guessing which path was still tracked after an unzip overlay.
+  assert.deepEqual(keystores, [],
+    'αυτά τα κλειδιά είναι ακόμα στο git repo και πρέπει να αφαιρεθούν:\n  ' +
+    keystores.join('\n  ') +
+    '\n\nΤρέξε για κάθε ένα:\n  git rm --cached <αρχείο>\n  rm -f <αρχείο>\n');
   assert.doesNotMatch(sign, /'orbit-calendar'/, 'no hardcoded keystore password');
   assert.match(sign, /Δεν υπάρχει πλέον fallback/);
 });

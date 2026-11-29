@@ -9,7 +9,11 @@
     "audit": "node scripts/audit.mjs",
     "serve": "python3 -m http.server 8080 --bind 0.0.0.0",
     "release": "node scripts/new-release.mjs",
-    "integrity": "node scripts/refresh-integrity.mjs"
+    "integrity": "node scripts/refresh-integrity.mjs",
+    "keys": "node scripts/find-keystores.mjs",
+    "keys:fix": "node scripts/find-keystores.mjs --fix"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

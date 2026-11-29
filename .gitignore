@@ -14,6 +14,14 @@ native/android/Orbit-Calendar-*-android.apk
 native/android/Orbit-Dev-*-android.apk
 native/android/signing/
 
+# Signing material must never be committed, wherever a build happens to put it.
+# sign-android.mjs copies the key next to build.gradle, and CI writes custom.p12.
+*.p12
+*.pfx
+*.jks
+*.keystore
+orbit-release.b64
+
 # Local build archives must never be committed
 *.zip
 
