@@ -76,28 +76,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # Το επίσημο action εγκαθιστά τα cmdline-tools σε γνωστό σημείο και δέχεται
+      # τις άδειες. Πριν ψάχναμε το sdkmanager σε hardcoded μονοπάτια του runner
+      # image, που αλλάζουν μεταξύ εκδόσεων του ubuntu-latest.
       - name: Prepare Android SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager || true)"
-          fi
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Android sdkmanager was not found on this runner." >&2
-            exit 1
-          fi
-          # Accept licenses non-interactively. Do not install the obsolete "tools" package.
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null
-          set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Apply stable channel identity

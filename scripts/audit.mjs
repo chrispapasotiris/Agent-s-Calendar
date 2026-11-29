@@ -126,6 +126,9 @@ check('Installers are hash-verified before install on both platforms', /sha256Of
 check('CI publishes installer checksums for both channels', /make-checksums\.mjs artifacts/.test(await read('.github/workflows/native.yml')) && /make-checksums\.mjs artifacts/.test(await read('.github/workflows/dev.yml')));
 check('Android pins the repo and re-checks every redirect hop', /expectedRepo\(\)/.test(pluginSrc) && /isAllowedRedirect\(next\)/.test(pluginSrc));
 
+const sdkYmls = await Promise.all(['native.yml','dev.yml'].map(f=>read(join('.github/workflows',f))));
+check('Android SDK setup does not depend on hardcoded runner paths', sdkYmls.every(y=>/android-actions\/setup-android@v4/.test(y)) && sdkYmls.every(y=>!/usr\/local\/lib\/android\/sdk/.test(y)));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

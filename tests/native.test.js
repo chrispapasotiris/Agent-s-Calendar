@@ -30,12 +30,18 @@ test('native workflow gates builds on tests and audit', async () => {
 
 test('Android workflow avoids obsolete SDK tools package and installs Capacitor 6 SDK pieces', async () => {
   const yml = await read('.github/workflows/native.yml');
-  assert.doesNotMatch(yml, /android-actions\/setup-android/);
+  // Η αρχική απαγόρευση του setup-android ήταν επειδή οι ΠΑΛΙΕΣ εκδόσεις του
+  // ζητούσαν το obsolete 'tools' package που η Google δεν σερβίρει πια. Το v4 δεν
+  // το ζητά και το αγνοεί με προειδοποίηση, οπότε επιτρέπεται — αλλά το 'tools'
+  // παραμένει απαγορευμένο και τα hardcoded runner paths επίσης.
+  assert.match(yml, /android-actions\/setup-android@v4/);
   assert.doesNotMatch(yml, /sdkmanager[^\n]*\stools(?:\s|$)/);
-  assert.match(yml, /sdkmanager/);
-  assert.match(yml, /--licenses/);
+  assert.doesNotMatch(yml, /packages:[^\n]*\stools(?:\s|'|$)/);
+  assert.match(yml, /accept-android-sdk-licenses: true/);
   assert.match(yml, /platforms;android-34/);
   assert.match(yml, /build-tools;34\.0\.0/);
+  // Τα μονοπάτια του runner image αλλάζουν μεταξύ εκδόσεων του ubuntu-latest.
+  assert.doesNotMatch(yml, /usr\/local\/lib\/android\/sdk/);
 });
 
 test('Android workflow builds debug APK and uploads it with a versioned name', async () => {

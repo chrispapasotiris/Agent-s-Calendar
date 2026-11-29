@@ -250,3 +250,46 @@ tag `native-*`. Μπορείς να καθαρίσεις το repo και να �
 πέρα, αλλά αυτό παραμένει στο git history. Δεν πειράζει: το παλιό κλειδί έτσι κι
 αλλιώς αντικαθίσταται με το δικό σου, οπότε γίνεται άχρηστο. Δεν χρειάζεται να
 ξαναγράψεις το history.
+
+## CI: το Android APK αποτυγχάνει στα ~15 δευτερόλεπτα
+
+Αν τα desktop jobs περνούν και μόνο το **Android APK** κόκκινο σε λίγα
+δευτερόλεπτα, απέτυχε σε **πρώιμο** βήμα — όχι στο signing (αυτό τρέχει στο τέλος,
+μετά το Gradle build, και θα κρατούσε λεπτά).
+
+**Πιθανή αιτία:** το βήμα «Prepare Android SDK» έψαχνε το `sdkmanager` σε
+hardcoded μονοπάτι του runner image:
+
+```
+/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
+```
+
+Αυτό το μονοπάτι **αλλάζει** μεταξύ εκδόσεων του `ubuntu-latest`, και η Google
+έχει προαναγγείλει την απόσυρση του `sdkmanager`. Αν δεν βρεθεί, το βήμα έβγαινε
+με «Android sdkmanager was not found on this runner».
+
+**Διόρθωση (έγινε):** χρησιμοποιείται πλέον το επίσημο
+`android-actions/setup-android@v4`, που εγκαθιστά τα cmdline-tools σε γνωστό
+σημείο, τα βάζει στο `PATH` και δέχεται τις άδειες:
+
+```yaml
+- name: Prepare Android SDK
+  uses: android-actions/setup-android@v4
+  with:
+    accept-android-sdk-licenses: true
+    packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+```
+
+Ισχύει και για τα δύο κανάλια (`native.yml`, `dev.yml`).
+
+**Πώς διαβάζεις το πραγματικό σφάλμα:** στο κόκκινο check πάτα **Details** →
+διάλεξε το job **Android APK** → άνοιξε το βήμα με το ❌. Το όνομα του βήματος
+λέει ακριβώς πού σταμάτησε:
+
+| Βήμα που απέτυχε | Τι σημαίνει |
+|---|---|
+| Prepare Android SDK | λείπει/μετακινήθηκε το SDK στο runner image |
+| Install dependencies | πρόβλημα npm |
+| Sync web assets | λείπει config (π.χ. `ORBIT_DEV_REPO` στο dev) |
+| Use a stable signing key | λείπουν τα `ORBIT_KEYSTORE_*` secrets |
+| Build debug APK | σφάλμα Gradle/κώδικα |
