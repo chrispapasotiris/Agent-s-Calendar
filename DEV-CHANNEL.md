@@ -1,7 +1,7 @@
 # Dev channel — ιδιωτικό κανάλι μόνο για τον developer
 
 Τα δοκιμαστικά builds **δεν** ανεβαίνουν στο δημόσιο repo. Ζουν σε ένα ξεχωριστό
-**ιδιωτικό** repo, π.χ. `Agent-s-Calendar/Dev-s-Calendar`, που βλέπεις μόνο εσύ.
+**ιδιωτικό** repo που φτιάχνεις εσύ, και το δηλώνεις ως `owner/repo`.
 
 > Το GitHub δεν επιτρέπει αποστρόφους στα ονόματα repo. Το «Dev's Calendar»
 > γίνεται αυτόματα **`Dev-s-Calendar`**.
@@ -42,13 +42,13 @@ GitHub → Settings → Developer settings → Personal access tokens →
 - Permissions → Repository permissions → **Contents: Read and write**
 - Τίποτα άλλο.
 
-Μετά στο **δημόσιο** repo (`Agent-s-Calendar`):
+Μετά στο **δημόσιο** repo:
 
 Settings → Secrets and variables → Actions:
 
 | Πού | Όνομα | Τιμή |
 |---|---|---|
-| **Variables** | `ORBIT_DEV_REPO` | `Agent-s-Calendar/Dev-s-Calendar` |
+| **Variables** | `ORBIT_DEV_REPO` | το ιδιωτικό repo σου, ως `owner/repo` |
 | **Secrets** | `ORBIT_DEV_REPO_TOKEN` | το token που μόλις έφτιαξες |
 
 ⚠️ **Το `ORBIT_DEV_REPO` είναι Variable, το `ORBIT_DEV_REPO_TOKEN` είναι Secret.**
@@ -57,6 +57,44 @@ Settings → Secrets and variables → Actions:
 
 Το token φαίνεται **μόνο μία φορά** όταν το φτιάχνεις. Αν το έχασες, φτιάξε νέο
 (ή Regenerate) και ενημέρωσε το Secret.
+
+### Έλεγξε το token πριν κάνεις retag
+
+Αν το `verify` αποτύχει σε ~11 δευτερόλεπτα, είναι ο έλεγχος config — όχι ο κώδικας.
+Για να δεις **ποιο** από τα πράγματα φταίει, χωρίς να περιμένεις το CI:
+
+```bash
+npm run check-dev-token
+```
+
+Ζητάει το token με **κρυφή** εισαγωγή (δεν φαίνεται στην οθόνη, δεν μπαίνει στο
+shell history, δεν γράφεται σε αρχείο) και σου λέει ένα-ένα:
+
+- αν το token είναι έγκυρο (401 → λάθος/μισό αντιγραφή ή έληξε)
+- αν βλέπει το ιδιωτικό repo (404 → λείπει από το *Repository access*)
+- αν το repo είναι όντως private
+- αν έχει **εγγραφή** (read-only → το CI δεν μπορεί να ανεβάσει)
+
+Στέλνει το token **μόνο** στο `api.github.com`, πουθενά αλλού.
+
+### Το 404 σημαίνει «δεν το βλέπει αυτό το όνομα»
+
+Το `ORBIT_DEV_REPO` είναι **`owner/repo`** — το `owner` είναι ο λογαριασμός ή το
+organization που κατέχει το **ιδιωτικό** repo. Το βάζεις εσύ· το εργαλείο δεν
+μαντεύει κανένα όνομα.
+
+Το `npm run check-dev-token` σε ρωτάει ποιο repo να ελέγξει (ή το δίνεις ως όρισμα)
+και σε 404 **τυπώνει τα repos που βλέπει όντως το token**, με 🔒 για τα ιδιωτικά,
+ώστε να διαλέξεις το ακριβές `full_name`:
+
+```bash
+npm run check-dev-token                        # σε ρωτάει
+npm run check-dev-token -- owner/repo          # ή το δίνεις κατευθείαν
+```
+
+Αν το repo σου δεν εμφανίζεται στη λίστα, τότε στο PAT:
+**Repository access → Only select repositories → πρόσθεσέ το.**
+(Tο default `Public repositories only` δεν βλέπει ιδιωτικά repos.)
 
 ### Συχνά λάθη
 

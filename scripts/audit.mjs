@@ -182,6 +182,11 @@ const devVerify = devYmlText.slice(devYmlText.indexOf('\n  verify:'), devYmlText
 check('Dev builds refuse to start without publishing config', /Check dev publishing config before building/.test(devVerify) && /ORBIT_DEV_REPO_TOKEN/.test(devVerify) && /ORBIT_DEV_REPO/.test(devVerify));
 check('The dev token and private-repo check happen before building, not after', /--jq \.private/.test(devVerify) && /Fine-grained tokens/.test(devVerify) && devYmlText.indexOf('Check dev publishing config') < devYmlText.indexOf('\n  desktop:'));
 
+const tokenCheck = await read('scripts/check-dev-token.mjs');
+check('The dev token diagnostic never leaks or persists the token', /_writeToOutput/.test(tokenCheck) && !/writeFile|appendFile|localStorage/.test(tokenCheck) && !(tokenCheck.match(/console\.(log|error)\([^\n]*/g)||[]).some(l=>/\$\{token\}|\+\s*token\b/.test(l)));
+
+check('The dev token diagnostic never invents a repo name; the user supplies it', !/Dev-s-Calendar/.test(tokenCheck) && !/Agent-s-Calendar/.test(tokenCheck) && /Ποιο ιδιωτικό repo να ελέγξω/.test(tokenCheck) && /\/user\/repos\?per_page=100/.test(tokenCheck));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

@@ -153,3 +153,41 @@ test('dev publishing config is verified before any build runs', async () => {
   // the guard must live in verify, so builds never start without it
   assert.ok(y.indexOf('Check dev publishing config') < y.indexOf('\n  desktop:'));
 });
+
+test('the dev token diagnostic never prints or stores the token', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const s = await readFile('scripts/check-dev-token.mjs', 'utf8');
+  assert.match(s, /_writeToOutput/);            // hidden input
+  assert.match(s, /401/);
+  assert.match(s, /404/);
+  assert.match(s, /private/);
+  assert.match(s, /READ-ONLY|Read and write/);
+  assert.match(s, /api\.github\.com/);
+  // must not log the token itself, nor write it anywhere
+  // Το token επιτρέπεται ΜΟΝΟ στο Authorization header, ποτέ σε εκτύπωση.
+  const prints = s.match(/console\.(log|error)\([^\n]*/g) || [];
+  for (const line of prints) {
+    assert.ok(!/\$\{token\}|\(\s*token\s*[,)]|\+\s*token\b/.test(line), 'leaks token: ' + line);
+  }
+  assert.match(s, /Authorization: `Bearer \$\{token\}`/);
+  assert.doesNotMatch(s, /writeFile|appendFile|localStorage/);
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+  assert.equal(pkg.scripts['check-dev-token'], 'node scripts/check-dev-token.mjs');
+});
+
+test('the token diagnostic asks the user for the repo and never guesses a name', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const s = await readFile('scripts/check-dev-token.mjs', 'utf8');
+  // repo comes only from argv / env / an explicit prompt
+  assert.match(s, /process\.argv\[2\] \|\| process\.env\.ORBIT_DEV_REPO/);
+  assert.match(s, /Ποιο ιδιωτικό repo να ελέγξω/);
+  assert.match(s, /δεν είναι της μορφής owner\/repo/);
+  // it never invents an owner or a repo name
+  assert.doesNotMatch(s, /Dev-s-Calendar/);
+  assert.doesNotMatch(s, /Agent-s-Calendar/);
+  assert.doesNotMatch(s, /repo = `\$\{me\.body\.login\}/);
+  // on 404 it shows what the token CAN see, and lets the user choose
+  assert.match(s, /\/user\/repos\?per_page=100/);
+  assert.match(s, /full_name/);
+  assert.match(s, /Διάλεξε από τη λίστα/);
+});

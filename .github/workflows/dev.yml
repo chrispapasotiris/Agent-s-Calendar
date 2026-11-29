@@ -38,7 +38,7 @@ jobs:
           set -uo pipefail
           FAIL=0
           if [ -z "$DEV_REPO" ]; then
-            echo "✖ Λείπει το VARIABLE ORBIT_DEV_REPO (π.χ. Agent-s-Calendar/Dev-s-Calendar)." >&2
+            echo "✖ Λείπει το VARIABLE ORBIT_DEV_REPO (της μορφής owner/repo)." >&2
             FAIL=1
           fi
           if [ -z "$GH_TOKEN" ]; then
@@ -50,7 +50,7 @@ jobs:
               echo ""
               echo "Και τα δύο μπαίνουν στο ΔΗΜΟΣΙΟ repo: $GITHUB_REPOSITORY"
               echo "  Settings → Secrets and variables → Actions"
-              echo "    tab Variables → ORBIT_DEV_REPO       = owner/Dev-s-Calendar"
+              echo "    tab Variables → ORBIT_DEV_REPO       = owner/repo (το ιδιωτικό σου repo)"
               echo "    tab Secrets   → ORBIT_DEV_REPO_TOKEN = fine-grained PAT"
               echo ""
               echo "Το PAT: GitHub → Settings → Developer settings → Personal access"
