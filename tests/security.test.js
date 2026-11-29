@@ -34,6 +34,8 @@ test('no external runtime URLs except SVG namespace', async () => {
     || u.replace(/;$/, '') === 'https://github.com'                                             // CSP connect-src host for the dev manifest
     || u.replace(/;$/, '') === 'https://api.github.com'                                         // CSP host: private dev repo REST API
     || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}\$\{suffix\}/.test(u)                  // private dev repo asset API
+    || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}`/.test(u)                        // rename recovery: read current full_name
+    || /^https:\/\/\$\{owner\}\.github\.io\/\$\{name\}\/[`,:]*/.test(u)                          // rename recovery: rebuilt Pages base
     || u.replace(/;$/, '') === 'https://objects.githubusercontent.com'                          // GitHub release asset CDN (redirect)
     || u.replace(/;$/, '') === 'https://release-assets.githubusercontent.com';
   assert.deepEqual(urls.filter(u=>!allowed(u)), []);

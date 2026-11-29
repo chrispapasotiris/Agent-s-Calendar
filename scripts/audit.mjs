@@ -37,7 +37,10 @@ const isAllowed = u => (/^https?:\/\/www\.w3\.org\//.test(u)
   || u.replace(/;$/, '') === 'https://release-assets.githubusercontent.com'
   // Private dev repo: assets are only reachable via the authenticated REST API.
   || u.replace(/;$/, '') === 'https://api.github.com'
-  || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}\$\{suffix\}/.test(u));
+  || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}\$\{suffix\}/.test(u)
+  // Ανάκαμψη μετονομασίας: το Pages URL δεν ακολουθεί rename, το API ναι.
+  || /^https:\/\/api\.github\.com\/repos\/\$\{repo\}`/.test(u)
+  || /^https:\/\/\$\{owner\}\.github\.io\/\$\{name\}\/[`,:]*/.test(u));
 const allowedExternal = external.filter(u => !isAllowed(u));
 check('No external runtime URLs', allowedExternal.length === 0, allowedExternal.join(', '));
 check('Update network access stays consent-gated', /Ναι, επιτρέπω & έλεγχος/.test(await read(join(dir,'app.js'))) && /allowNet/.test(await read(join(dir,'app.js'))));
@@ -219,6 +222,14 @@ check('Public docs contain no owner-specific repo or machine paths', !publicDocs
 const syncLatest = await read(join(dir, 'sync.js'));
 check('Sync caps decompressed size during streaming, not after', /MAX_SYNC_PLAIN_BYTES/.test(syncLatest) && /total > MAX_SYNC_PLAIN_BYTES/.test(syncLatest) && /getReader\(\)/.test(syncLatest));
 check('Sync caps event count and payload size like backup does', /MAX_SYNC_EVENTS = 20000/.test(syncLatest) && /data\.events\.length > MAX_SYNC_EVENTS/.test(syncLatest) && /raw\.length > MAX_SYNC_PAYLOAD_CHARS/.test(syncLatest));
+
+// 1.2.8: το Pages URL δεν ακολουθεί μετονομασία repo, το REST API ναι.
+const updAppLatest = await read(join(dir, 'app.js'));
+check('Update check can recover from a renamed repo without a browser', /async function discoverUpdateSource/.test(updAppLatest) && /full_name/.test(updAppLatest) && /attempt\(found\.base\)/.test(updAppLatest));
+check('A saved update source is validated before it is trusted', /github\\\.io/.test(updAppLatest) && /readSavedSource/.test(updAppLatest) && /const repo = updateSource\(\)\.repo/.test(updAppLatest));
+const cspRoot = (await read('index.html')).match(/Content-Security-Policy" content="([^"]+)"/)[1];
+const cspRel = (await read(join(dir,'index.html'))).match(/Content-Security-Policy" content="([^"]+)"/)[1];
+check('The release document CSP is not weaker than the root CSP', cspRel === cspRoot);
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

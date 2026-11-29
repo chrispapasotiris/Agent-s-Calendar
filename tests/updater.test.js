@@ -165,3 +165,83 @@ test('REGRESSION: deb artifacts are named amd64, AppImage x86_64 (apt rejected t
   assert.match(readme, /linux-amd64\.deb/);
   assert.doesNotMatch(readme, /linux-x86_64\.deb/);
 });
+
+// --- 1.2.8: ανάκαμψη όταν αλλάξει το όνομα του repo (Pages URL δεν ακολουθεί) ---
+test('update check recovers from a renamed repo via the GitHub API', async () => {
+  const app = await read(`releases/${versions.latest}/app.js`);
+  assert.match(app, /const UPDATE_SOURCE_KEY = 'orbit\.update\.source\.v1'/);
+  assert.match(app, /async function discoverUpdateSource\(/);
+  assert.match(app, /api\.github\.com\/repos\/\$\{repo\}/);
+  assert.match(app, /full_name/);
+  // saved source must be validated before it is trusted
+  assert.match(app, /github\\\.io/);
+  assert.match(app, /function updateSource\(\)/);
+  // asset downloads must use the corrected repo, not the stale bundled one
+  assert.match(app, /const repo = updateSource\(\)\.repo/);
+  // loadManifest retries once against the discovered base
+  const lm = app.split('async function loadManifest(')[1].split('\n}')[0];
+  assert.match(lm, /catch \(first\)/);
+  assert.match(lm, /discoverUpdateSource\(\)/);
+  assert.match(lm, /attempt\(found\.base\)/);
+  assert.match(lm, /δεν ισχύει πια/);
+});
+
+test('every release ships the same CSP as the root document', async () => {
+  const rootCsp = (await read('index.html')).match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  const relCsp = (await read(`releases/${versions.latest}/index.html`)).match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.equal(relCsp, rootCsp, 'release CSP must not be weaker than root');
+  for (const host of ['https://github.com', 'https://api.github.com',
+    'https://objects.githubusercontent.com', 'https://release-assets.githubusercontent.com']) {
+    assert.ok(relCsp.includes(host), 'release CSP missing ' + host);
+  }
+});
+
+test('rename recovery actually rebuilds the Pages URL and rejects poisoned state', async () => {
+  const vm = await import('node:vm');
+  const app = await read(`releases/${versions.latest}/app.js`);
+  const block = app.slice(app.indexOf('const UPDATE_SOURCE_KEY'), app.indexOf('// ---------- Release channels'));
+  assert.ok(block.includes('discoverUpdateSource'));
+
+
+function makeCtx({ apiFullName, saved }) {
+  const store = new Map(saved ? [['orbit.update.source.v1', JSON.stringify(saved)]] : []);
+  const calls = [];
+  const ctx = {
+    state: { config: { pagesUrl: 'https://me.github.io/Old-Repo/', repo: 'me/Old-Repo' } },
+    globalThis: {},
+    fetch: async (url) => { calls.push(url);
+      return { ok: true, json: async () => ({ full_name: apiFullName }) }; },
+    console,
+  };
+  ctx.globalThis.localStorage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k,v) => store.set(k,v),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(block, ctx);
+  return { ctx, calls, store };
+}
+
+// renamed repo -> discovers new Pages base and persists it
+const a = makeCtx({ apiFullName: 'me/Orbit-Calendar' });
+const found = await a.ctx.discoverUpdateSource();
+assert.equal(found.base, 'https://me.github.io/Orbit-Calendar/');
+assert.equal(found.repo, 'me/Orbit-Calendar');
+assert.ok(a.calls[0].includes('api.github.com/repos/me/Old-Repo'));
+assert.equal(a.ctx.updateSource().base, 'https://me.github.io/Orbit-Calendar/');
+
+
+// unchanged repo -> no rewrite
+const b = makeCtx({ apiFullName: 'me/Old-Repo' });
+assert.equal(await b.ctx.discoverUpdateSource(), null);
+
+
+// a poisoned saved source must be rejected, not trusted
+const c = makeCtx({ apiFullName: 'me/Orbit-Calendar', saved: { base: 'https://evil.example.com/', repo: 'x/y' } });
+assert.equal(c.ctx.updateSource().base, 'https://me.github.io/Old-Repo/');
+
+
+const d = makeCtx({ apiFullName: 'me/Orbit-Calendar', saved: { base: 'https://me.github.io/Ok/', repo: 'bad repo' } });
+assert.equal(d.ctx.updateSource().repo, 'me/Old-Repo');
+
+});
