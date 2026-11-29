@@ -215,6 +215,11 @@ check('Pages staging uses an allow-list that excludes owner-only material', /con
 const publicDocs = await Promise.all(['README.md','NATIVE.md','CHANGELOG.md','SECURITY.md'].map(f=>read(f)));
 check('Public docs contain no owner-specific repo or machine paths', !publicDocs.some(t=>/Agent-s-Calendar|myusername|calendar-backup/.test(t)));
 
+// 1.2.7: το sync ήταν η μόνη δίοδος εισαγωγής χωρίς όρια μεγέθους.
+const syncLatest = await read(join(dir, 'sync.js'));
+check('Sync caps decompressed size during streaming, not after', /MAX_SYNC_PLAIN_BYTES/.test(syncLatest) && /total > MAX_SYNC_PLAIN_BYTES/.test(syncLatest) && /getReader\(\)/.test(syncLatest));
+check('Sync caps event count and payload size like backup does', /MAX_SYNC_EVENTS = 20000/.test(syncLatest) && /data\.events\.length > MAX_SYNC_EVENTS/.test(syncLatest) && /raw\.length > MAX_SYNC_PAYLOAD_CHARS/.test(syncLatest));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

@@ -81,3 +81,55 @@ test('merge logic still adds new events and never deletes on merge', () => {
   assert.equal(empty.added, 0);
   assert.equal(empty.toSave.length, 0); // merge with empty incoming keeps local intact
 });
+
+// --- 1.2.7: όρια εισαγωγής στο sync (decompression bomb + πλήθος γεγονότων) ---
+const v127 = await readFile(new URL('../versions.json', import.meta.url), 'utf8');
+const latest127 = JSON.parse(v127).latest;
+const syncNew = await import(`../releases/${latest127}/sync.js`);
+
+test('sync refuses a gzip bomb instead of exhausting memory', async () => {
+  const { openSyncPackage, b64uEncode, codeCheck, MAX_SYNC_PLAIN_BYTES } = syncNew;
+  assert.ok(MAX_SYNC_PLAIN_BYTES > 0 && MAX_SYNC_PLAIN_BYTES <= 64 * 1024 * 1024);
+  const enc = new TextEncoder(), s = crypto.subtle;
+  const rand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; };
+  // ~200 MB of zeros compresses to ~200 KB — far above the cap.
+  const huge = new Uint8Array(200 * 1024 * 1024);
+  const packed = new Uint8Array(await new Response(
+    new Blob([huge]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  assert.ok(packed.length < 1024 * 1024, 'the bomb must be small compressed');
+  const code = 'ABCD-EFGH', salt = rand(16), iv = rand(12);
+  const base = await s.importKey('raw', enc.encode('ABCDEFGH'), 'PBKDF2', false, ['deriveKey']);
+  const key = await s.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const ct = new Uint8Array(await s.encrypt({ name: 'AES-GCM', iv }, key, packed));
+  const now = Date.now();
+  const env = { v: 1, alg: 'A256GCM', enc: 'gzip', iat: now, exp: now + 600000,
+    salt: b64uEncode(salt), iv: b64uEncode(iv), ct: b64uEncode(ct), count: 1,
+    check: await codeCheck(code, salt) };
+  const payload = 'ORBIT1.' + b64uEncode(enc.encode(JSON.stringify(env)));
+  await assert.rejects(() => openSyncPackage(payload, code), /υπερβολικά μεγάλο/);
+});
+
+test('sync caps the event count just like backup does', async () => {
+  const { createSyncPackage, openSyncPackage, MAX_SYNC_EVENTS } = syncNew;
+  assert.equal(MAX_SYNC_EVENTS, 20000);
+  const many = Array.from({ length: MAX_SYNC_EVENTS + 1 }, (_, i) => ({
+    title: 'e' + i, start: '2026-01-01T10:00', end: '2026-01-01T11:00' }));
+  const pkg = await createSyncPackage(many);
+  await assert.rejects(() => openSyncPackage(pkg.payload, pkg.code), /υπερβολικά πολλά γεγονότα/);
+});
+
+test('sync rejects an oversized payload before decrypting it', async () => {
+  const { openSyncPackage, MAX_SYNC_PAYLOAD_CHARS } = syncNew;
+  assert.ok(MAX_SYNC_PAYLOAD_CHARS > 0);
+  const payload = 'ORBIT1.' + 'A'.repeat(MAX_SYNC_PAYLOAD_CHARS + 1);
+  await assert.rejects(() => openSyncPackage(payload, 'ABCD-EFGH'), /υπερβολικά μεγάλο/);
+});
+
+test('normal sync still round-trips after the 1.2.7 limits', async () => {
+  const { createSyncPackage, openSyncPackage } = syncNew;
+  const pkg = await createSyncPackage([ev()], { ttlMs: 60000 });
+  const opened = await openSyncPackage(pkg.payload, pkg.code);
+  assert.equal(opened.events.length, 1);
+  assert.equal(opened.events[0].title, 'Sync');
+});
