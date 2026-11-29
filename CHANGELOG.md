@@ -6,6 +6,11 @@ rollback να έχει πάντα κάτι έγκυρο να γυρίσει.
 ---
 
 ### Εργαλεία / CI (μετά το 1.2.6, χωρίς αλλαγή στον κώδικα της εφαρμογής)
+- **Το `gradle.log` δεν δημοσιεύεται πλέον.** Το `download-artifact` χωρίς `pattern`
+  κατέβαζε όλα τα artifacts, άρα το build log ανέβαινε στο δημόσιο Release.
+  Προστέθηκε `pattern` και δεύτερη δικλείδα (`prune-artifacts.mjs`) που επιτρέπει
+  μόνο installers + `SHA256SUMS.txt` + `versions-dev.json`, και μπλοκάρει ρητά
+  logs και κλειδιά.
 - **Διόρθωση `release` job:** έλειπε το `actions/checkout`, άρα το
   `make-checksums.mjs` δεν υπήρχε στον runner (`MODULE_NOT_FOUND`). Προστέθηκε
   checkout + setup-node, και γενικό audit check για όλα τα jobs όλων των workflows.

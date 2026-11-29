@@ -208,12 +208,19 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      # ΜΟΝΟ τα installers. Χωρίς `pattern` το download-artifact κατεβάζει ΟΛΑ
+      # τα artifacts, μαζί και το gradle-log-*, που μετά ανέβαινε στο δημόσιο
+      # Release. Τα logs μένουν στα artifacts του run, δεν δημοσιεύονται.
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+          pattern: orbit-dev-*
           merge-multiple: true
       # Publish hashes next to the installers so the app can refuse a corrupt
       # or substituted APK/deb/exe before handing it to the system installer.
+      # Δεύτερη δικλείδα: ό,τι κι αν κατέβηκε, δημοσιεύονται μόνο installers.
+      - name: Keep only publishable installers
+        run: node scripts/prune-artifacts.mjs artifacts
       - name: Hash the installers
         run: node scripts/make-checksums.mjs artifacts
       - name: Build the rolling dev manifest

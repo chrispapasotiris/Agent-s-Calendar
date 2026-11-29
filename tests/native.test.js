@@ -251,3 +251,35 @@ test('the release job checks out the repo before running make-checksums', async 
       f + ': checkout must precede the checksum step');
   }
 });
+
+test('only installers reach a Release — logs and keys are pruned', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtemp, writeFile, readdir, rm, mkdir } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = await mkdtemp(join(tmpdir(), 'orbit-prune-'));
+  const dir = join(root, 'artifacts');
+  await mkdir(dir);
+  const keep = ['Orbit-Calendar-1.2.6-android.apk', 'Orbit-Calendar-1.2.6-linux-amd64.deb',
+    'Orbit-Calendar-1.2.6-win-x64.exe', 'Orbit-Calendar-1.2.6-linux-x86_64.AppImage'];
+  const drop = ['gradle.log', 'orbit-release.b64', 'secret.p12', 'notes.md'];
+  for (const n of [...keep, ...drop]) await writeFile(join(dir, n), 'x');
+  try {
+    const out = execFileSync(process.execPath, ['scripts/prune-artifacts.mjs', dir], { encoding: 'utf8' });
+    const left = (await readdir(dir)).sort();
+    assert.deepEqual(left, keep.slice().sort());
+    assert.match(out, /gradle\.log/);
+    assert.match(out, /secret\.p12/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('CI downloads only installer artifacts, never the gradle log', async () => {
+  for (const [f, pat] of [['native.yml', 'orbit-*'], ['dev.yml', 'orbit-dev-*']]) {
+    const y = await read('.github/workflows/' + f);
+    const rel = y.slice(y.indexOf('\n  release:'));
+    assert.match(rel, new RegExp('pattern: ' + pat.replace('*', '\\*')));
+    assert.match(rel, /prune-artifacts\.mjs artifacts/);
+    assert.ok(rel.indexOf('prune-artifacts.mjs') < rel.indexOf('make-checksums.mjs artifacts'),
+      f + ': prune must run before hashing');
+  }
+});

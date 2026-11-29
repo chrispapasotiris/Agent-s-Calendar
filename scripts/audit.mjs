@@ -173,6 +173,10 @@ const missingCheckout = [];
 });
 check('Every CI job that runs a repo script checks out the repo first', missingCheckout.length === 0, missingCheckout.join(', '));
 
+const pruneSrc = await read('scripts/prune-artifacts.mjs');
+check('Build logs and key material can never be published to a Release', /NEVER = .*log/.test(pruneSrc) && /p12\|pfx\|jks\|keystore/.test(pruneSrc) && sdkYmls.every(y=>/prune-artifacts\.mjs artifacts/.test(y)));
+check('Release jobs download only installer artifacts, not every artifact', /pattern: orbit-\*/.test(await read('.github/workflows/native.yml')) && /pattern: orbit-dev-\*/.test(await read('.github/workflows/dev.yml')));
+
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }
 console.log(`\n${results.length-fail}/${results.length} checks passed`);

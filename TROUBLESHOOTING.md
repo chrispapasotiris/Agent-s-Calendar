@@ -272,6 +272,18 @@ npm run make-key
 Αν προτιμάς το keytool: `sudo apt install openjdk-17-jre-headless` και μετά την
 εντολή του `NATIVE.md` (Τρόπος Β).
 
+## Ένα `gradle.log` εμφανίστηκε στα Assets του Release
+
+Αν δεις `gradle.log` στα Assets, είναι από build πριν τη διόρθωση. **Δεν είναι
+επικίνδυνο** (είναι build log, όχι κλειδί), αλλά δεν ανήκει σε ένα δημόσιο Release.
+
+Σβήσ' το από το UI: Release → ✏️ Edit → δίπλα στο `gradle.log` → 🗑 → Update release.
+Δεν χρειάζεται νέο build.
+
+Διορθώθηκε μόνιμα με δύο τρόπους: το `download-artifact` παίρνει πλέον `pattern`
+(μόνο `orbit-*`), και το `prune-artifacts.mjs` αφαιρεί οτιδήποτε δεν είναι installer
+πριν το ανέβασμα — συμπεριλαμβανομένων `.log`, `.p12`, `.b64`.
+
 ## CI: «Cannot find module …/scripts/make-checksums.mjs» στο release job
 
 Το job `release` κατέβαζε τα artifacts αλλά **δεν έκανε `actions/checkout`**. Τα
