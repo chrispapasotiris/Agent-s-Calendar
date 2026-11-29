@@ -96,6 +96,9 @@ check('Sync QR is large and error-corrected enough to scan', /window\.qrcode\(0,
 check('Sync distinguishes a wrong code from a damaged scan', /e\.code = 'bad-code'/.test(await read(join(dir,'sync.js'))) && /e\.code = 'corrupt-payload'/.test(await read(join(dir,'sync.js'))));
 check('Single-chunk sync hides the dead QR navigation buttons', /const multi = pkg\.chunks\.length > 1;/.test(updApp) && /b\.hidden = !multi;/.test(updApp));
 check('A noncommercial license is shipped', (await read('LICENSE')).includes('PolyForm Noncommercial License 1.0.0') && /Required Notice:/.test(await read('LICENSE')));
+const deployYml = await read('.github/workflows/deploy.yml');
+check('Pages artifact name is unique per attempt so re-runs deploy', /name: github-pages-\$\{\{ github\.run_attempt \}\}/.test(deployYml) && /artifact_name: github-pages-\$\{\{ github\.run_attempt \}\}/.test(deployYml));
+check('No workflow pins a Node 20 action runtime', !(await Promise.all(['deploy.yml','native.yml','dev.yml'].map(f=>read(join('.github/workflows',f))))).some(t=>/actions\/(checkout|setup-node)@v[1-4]\b/.test(t) || /actions\/(upload-pages-artifact|deploy-pages|configure-pages|upload-artifact|download-artifact)@v[1-4]\b/.test(t)));
 
 let fail = 0;
 for (const r of results) { console.log(`${r.pass?'✅':'❌'} ${r.name}${r.detail?' — '+r.detail:''}`); if (!r.pass) fail++; }

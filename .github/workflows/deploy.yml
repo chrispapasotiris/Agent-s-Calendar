@@ -14,8 +14,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - run: node --test tests/core.test.js tests/security.test.js tests/sync.test.js tests/native.test.js tests/ui.test.js tests/features.test.js tests/updates-sounds.test.js tests/updater.test.js tests/backup.test.js tests/feedback.test.js tests/boot.test.js tests/sync-ux.test.js
       - run: node scripts/audit.mjs
@@ -26,9 +26,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: '.' }
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      # Ένα run κρατάει τα artifacts ΟΛΩΝ των attempts. Αν το όνομα είναι σταθερό
+      # ("github-pages"), ένα re-run δημιουργεί 2ο artifact με το ίδιο όνομα και το
+      # deploy-pages αποτυγχάνει με "Multiple artifacts named github-pages".
+      # Μοναδικό όνομα ανά attempt => το deploy βρίσκει πάντα ακριβώς ένα.
+      # (upstream: actions/deploy-pages#338)
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: '.'
+          name: github-pages-${{ github.run_attempt }}
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

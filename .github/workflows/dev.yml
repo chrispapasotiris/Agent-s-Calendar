@@ -14,8 +14,8 @@ jobs:
     name: Verify web + native config (dev)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Run tests
@@ -34,8 +34,8 @@ jobs:
       run:
         working-directory: native/desktop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install dependencies
@@ -51,7 +51,7 @@ jobs:
           ORBIT_CHANNEL: dev
       - name: Build installers
         run: npm run dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: orbit-dev-desktop-${{ matrix.os }}
           path: |
@@ -67,11 +67,11 @@ jobs:
       run:
         working-directory: native/android
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -146,7 +146,7 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           cp android/app/build/outputs/apk/debug/app-debug.apk "Orbit-Dev-${VERSION}-android.apk"
           ls -lh "Orbit-Dev-${VERSION}-android.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: orbit-dev-android-apk
           path: native/android/Orbit-Dev-*-android.apk
@@ -157,11 +157,11 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/dev-')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -169,7 +169,7 @@ jobs:
         run: node scripts/make-dev-manifest.mjs "${GITHUB_REF_NAME#dev-}"
       # Dev builds are ALWAYS prereleases and never "Latest", so the public
       # stable release stays the only thing a normal user is pointed at.
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           name: Orbit Dev ${{ github.ref_name }}
           body: |
@@ -180,7 +180,7 @@ jobs:
           prerelease: true
           make_latest: false
       # A fixed tag the dev app polls, so it always finds the newest dev build.
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: dev-channel
           name: Orbit Dev channel (rolling)

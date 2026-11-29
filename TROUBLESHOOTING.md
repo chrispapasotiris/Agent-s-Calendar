@@ -116,3 +116,34 @@ ls ~/Downloads ~/Desktop | grep -i -E 'orbit.*AppImage'
 Αν βρεις AppImage, τρέχε το εγκατεστημένο από το μενού εφαρμογών, όχι το
 AppImage — ή σβήσε το παλιό AppImage αρχείο (είναι μόνο ένα αρχείο, όχι
 εγκατάσταση, και δεν περιέχει δεδομένα).
+
+## CI: «Multiple artifacts named "github-pages" were unexpectedly found»
+
+Αφορά **μόνο το GitHub Actions deploy**, όχι την εφαρμογή. Αν τα tests πέρασαν και
+μόνο το `deploy` κόκκινο με `Artifact count is 2`, η ιστοσελίδα σου είναι μια χαρά —
+απλώς δεν ανέβηκε η καινούρια έκδοση στο Pages.
+
+**Αιτία:** ένα workflow run κρατάει τα artifacts από **όλα** τα attempts. Όταν
+πατάς *Re-run*, το `upload-pages-artifact` ανεβάζει δεύτερο artifact με το ίδιο
+όνομα `github-pages`, και το `deploy-pages` δεν ξέρει ποιο να διαλέξει.
+Είναι γνωστό upstream θέμα ([actions/deploy-pages#338](https://github.com/actions/deploy-pages/issues/338)).
+
+**Άμεση λύση για το υπάρχον κόκκινο run:** κάνε ένα **νέο push** (ή
+*Actions → Deploy → Run workflow*) αντί για *Re-run*. Το νέο run ξεκινάει με άδεια
+λίστα artifacts και περνάει.
+
+Εναλλακτικά, στο κόκκινο run σβήσε το artifact `github-pages` από το προηγούμενο
+attempt (κάτω στη σελίδα του run, ενότητα *Artifacts*) και μετά κάνε Re-run.
+
+**Μόνιμη λύση (ήδη εφαρμοσμένη):** το artifact ονομάζεται
+`github-pages-${{ github.run_attempt }}`, οπότε κάθε attempt έχει το δικό του
+μοναδικό όνομα και το `deploy-pages` στοχεύει ακριβώς αυτό με `artifact_name`.
+Ένα audit check το ελέγχει ώστε να μη ξαναγυρίσει πίσω κατά λάθος.
+
+### Προειδοποίηση «Node.js 20 is deprecated»
+
+Ακίνδυνη προειδοποίηση, δεν προκαλεί αποτυχία. Τα actions αναβαθμίστηκαν σε
+εκδόσεις που τρέχουν σε Node 24 (`checkout@v7`, `setup-node@v7`,
+`configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`,
+`upload-artifact@v7`, `download-artifact@v8`, `setup-java@v6`,
+`action-gh-release@v3`), οπότε φεύγει και αυτή.
